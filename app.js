@@ -1,4 +1,4 @@
-const $, constsupabaseurl=,  https://your-project.supabase.co; =s=>document.querySelector(s),all=s=>document.querySelectorAll(s);
+const $, constsupabaseurl=,  https://your-project.supabase.co;   = constsupabasekey='sb_publishable_; s=>document.querySelector(s),all=s=>document.querySelectorAll(s);
 const setColor=c=>document.documentElement.style.setProperty('--gold',c);
 try{const c=localStorage.getItem('color');if(c){setColor(c);$('#color').value=c}}catch(e){}
 $('#color').oninput=e=>{setColor(e.target.value);try{localStorage.setItem('color',e.target.value)}catch(x){}};
