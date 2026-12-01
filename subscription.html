@@ -1,1 +1,75 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Subscription | AI Hotel</title><link rel="stylesheet" href="style.css"></head><body><header><a class="logo" href="index.html">🏨 AI Hotel</a><a class="btn" href="#" data-msg="Login will be added with Supabase.">Login / Sign up</a><nav><a href="index.html">Home</a><a href="hotels.html">Hotels</a><a href="demo.html">Free Demo</a><a href="dashboard.html">Dashboard</a><a href="subscription.html" aria-current=page>Subscription</a><a href="ai-lab.html">AI Lab</a><a href="locations.html">Maps</a><a href="api.html">API</a><a href="payment.html">Payment & Admin</a></nav></header><main><section class="hero"><h1>Choose your plan</h1><p>Flexible monthly plans.</p></section><div class="grid"><article><h3>Free plan</h3><h2>$0 <small>/ month</small></h2><ul><li>Basic features</li><li>Search hotels</li><li>Book rooms</li></ul><a class="btn" href="payment.html?plan=Free">Choose Free plan</a></article><article><h3>Pro plan</h3><h2>$9.99 <small>/ month</small></h2><ul><li>All features</li><li>Manage bookings</li><li>Analytics reports</li></ul><a class="btn" href="payment.html?plan=Pro">Choose Pro plan</a></article><article><h3>Business plan</h3><h2>$24.99 <small>/ month</small></h2><ul><li>Advanced features</li><li>Priority support</li><li>Custom branding</li></ul><a class="btn" href="payment.html?plan=Business">Choose Business plan</a></article></div></main><footer>Demo website with sample data.<label>Accent colour <input type="color" id="color" value="#e8b84a"></label></footer><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Subscription | AI Hotel</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="index.html">🏨 AI Hotel</a>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="hotels.html">Hotels</a>
+      <a href="demo.html">Free Demo</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="subscription.html" aria-current="page">Subscription</a>
+      <a href="ai-lab.html">AI Lab</a>
+      <a href="locations.html">Maps</a>
+      <a href="api.html">API</a>
+      <a href="payment.html">Payment &amp; Admin</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Choose your plan</h1>
+      <p>Flexible monthly plans.</p>
+    </section>
+
+    <div class="plans">
+      <article>
+        <h3>Free plan</h3>
+        <h2>$0 <small>/ month</small></h2>
+        <ul>
+          <li>Basic features</li>
+          <li>Search hotels</li>
+          <li>Book rooms</li>
+        </ul>
+        <a class="btn" href="payment.html?plan=Free">Choose Free plan</a>
+      </article>
+
+      <article>
+        <h3>Pro plan</h3>
+        <h2>$9.99 <small>/ month</small></h2>
+        <ul>
+          <li>All features</li>
+          <li>Manage bookings</li>
+          <li>Analytics reports</li>
+        </ul>
+        <a class="btn" href="payment.html?plan=Pro">Choose Pro plan</a>
+      </article>
+
+      <article>
+        <h3>Business plan</h3>
+        <h2>$24.99 <small>/ month</small></h2>
+        <ul>
+          <li>Advanced features</li>
+          <li>Priority support</li>
+          <li>Custom branding</li>
+        </ul>
+        <a class="btn" href="payment.html?plan=Business">Choose Business plan</a>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    Demo website with sample data.
+    <label>Accent colour <input type="color" id="color" value="#e8b84a"></label>
+  </footer>
+
+  <script src="app.js"></script>
+  <script type="module" src="auth.js"></script>
+</body>
+</html>

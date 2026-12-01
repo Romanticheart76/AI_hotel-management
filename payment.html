@@ -1,1 +1,54 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment & Admin | AI Hotel</title><link rel="stylesheet" href="style.css"></head><body><header><a class="logo" href="index.html">🏨 AI Hotel</a><a class="btn" href="#" data-msg="Login will be added with Supabase.">Login / Sign up</a><nav><a href="index.html">Home</a><a href="hotels.html">Hotels</a><a href="demo.html">Free Demo</a><a href="dashboard.html">Dashboard</a><a href="subscription.html">Subscription</a><a href="ai-lab.html">AI Lab</a><a href="locations.html">Maps</a><a href="api.html">API</a><a href="payment.html" aria-current=page>Payment & Admin</a></nav></header><main><section class="hero"><h1>Payment and admin management</h1><p>Selected plan: <b id="plan">none</b></p></section><div class="grid"><article><h3>Payments</h3><p>Visa, Mastercard, PayPal and Stripe are planned. No card details are collected on this demo.</p><button class="btn" data-msg="Payments are not active yet. Stripe or another provider will be added.">Pay now</button></article><article><h3>Admin panel</h3><p>Manage hotels, bookings and users.</p><a class="btn" href="dashboard.html">Go to admin dashboard</a></article></div></main><footer>Demo website with sample data.<label>Accent colour <input type="color" id="color" value="#e8b84a"></label></footer><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Payment &amp; Admin | AI Hotel</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="index.html">🏨 AI Hotel</a>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="hotels.html">Hotels</a>
+      <a href="demo.html">Free Demo</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="subscription.html">Subscription</a>
+      <a href="ai-lab.html">AI Lab</a>
+      <a href="locations.html">Maps</a>
+      <a href="api.html">API</a>
+      <a href="payment.html" aria-current="page">Payment &amp; Admin</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Payment &amp; Admin</h1>
+      <p>Selected plan: <b id="plan">none</b></p>
+    </section>
+
+    <div class="grid">
+      <article>
+        <h3>Payments</h3>
+        <p>Visa, Mastercard, PayPal and Stripe are planned. No card details are collected on this demo.</p>
+        <button class="btn" data-msg="Payments are not active yet. Stripe or another provider will be added.">Pay now</button>
+      </article>
+
+      <article>
+        <h3>Admin panel</h3>
+        <p>Manage hotels, bookings and users.</p>
+        <a class="btn" href="dashboard.html">Go to admin dashboard</a>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    Demo website with sample data.
+    <label>Accent colour <input type="color" id="color" value="#e8b84a"></label>
+  </footer>
+
+  <script src="app.js"></script>
+  <script type="module" src="auth.js"></script>
+</body>
+</html>
