@@ -1,56 +1,258 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Hotel Management</title>
+  <title>AI Hotel - Manage Your Hotel Smarter with AI</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background: #f3f5fa;
+      color: #0f172a;
+      line-height: 1.5;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0a1f5c, #123a9c);
+      color: #ffffff;
+      padding: 16px 20px;
+      box-shadow: 0 4px 16px rgba(10, 31, 92, 0.2);
+    }
+
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .brand {
+      font-size: 20px;
+      font-weight: 700;
+      color: #f5b82e;
+      text-decoration: none;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-gold {
+      display: inline-block;
+      background: #f5b82e;
+      color: #0a1f5c;
+      font-weight: 700;
+      font-size: 14px;
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: 0;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .btn-outline {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 14px;
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    nav a {
+      color: #e2e8f0;
+      text-decoration: none;
+      font-size: 14px;
+      padding-bottom: 4px;
+    }
+
+    nav a:hover,
+    nav a.active {
+      color: #f5b82e;
+      border-bottom: 2px solid #f5b82e;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 24px auto;
+      padding: 0 16px 32px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0a1f5c, #123a9c);
+      color: #ffffff;
+      padding: 28px 22px;
+      border-radius: 16px;
+      box-shadow: 0 10px 26px rgba(10, 31, 92, 0.22);
+    }
+
+    .hero h1 {
+      font-size: 28px;
+      margin-bottom: 10px;
+    }
+
+    .hero p {
+      color: #dbeafe;
+      font-size: 15px;
+      margin-bottom: 18px;
+      max-width: 680px;
+    }
+
+    .hero-buttons {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .search-box {
+      background: #ffffff;
+      margin-top: 18px;
+      padding: 20px;
+      border-radius: 14px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 6px;
+    }
+
+    .field input,
+    .field select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      color: #0f172a;
+      background: #ffffff;
+    }
+
+    .demo-note {
+      margin-top: 16px;
+      background: #ffffff;
+      padding: 14px 18px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 14px;
+      color: #334155;
+    }
+
+    .accent-sample {
+      width: 48px;
+      height: 22px;
+      border-radius: 5px;
+      background: #f5b82e;
+      border: 1px solid #cbd5e1;
+      display: inline-block;
+    }
+  </style>
 </head>
 <body>
   <header>
-    <nav>
-      <a href="index.html" aria-current="page">Home</a>
-      <a href="hotels.html">Hotels</a>
-      <a href="demo.html">Free Demo</a>
-      <a href="dashboard.html">Dashboard</a>
-      <a href="subscription.html">Subscription</a>
-      <a href="ai-lab.html">AI Lab</a>
-      <a href="locations.html">Maps</a>
-      <a href="api.html">API</a>
-      <a href="payment.html">Payment &amp; Admin</a>
-      <a id="auth-nav-btn" href="login.html">Login / Sign up</a>
-    </nav>
+    <div class="header-inner">
+      <div class="top-bar">
+        <a class="brand" href="index.html">AI Hotel</a>
+        <div class="top-actions">
+          <a class="btn-gold" href="login.html" data-auth-guest-only>Login / Sign up</a>
+          <button type="button" class="btn-gold" id="logout-btn" data-auth-user-only style="display: none;">Log out</button>
+        </div>
+      </div>
+
+      <nav>
+        <a class="active" href="index.html">Home</a>
+        <a href="hotels.html">Hotels</a>
+        <a href="demo.html">Free Demo</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="subscription.html">Subscription</a>
+        <a href="ai-lab.html">AI Lab</a>
+        <a href="maps.html">Maps</a>
+        <a href="api.html">API</a>
+        <a href="payment.html">Payment &amp; Admin</a>
+      </nav>
+    </div>
   </header>
 
-  <main>
+  <main class="container">
     <section class="hero">
       <h1>Manage your hotel smarter with AI</h1>
       <p>Hotel management and booking in one place, for a better guest experience.</p>
-      <a class="btn" href="demo.html">Start free demo</a>
-      <a class="btn" href="hotels.html">Explore hotels</a>
+      <div class="hero-buttons">
+        <a class="btn-gold" href="demo.html">Start free demo</a>
+        <a class="btn-outline" href="hotels.html">Explore hotels</a>
+      </div>
     </section>
 
-    <form action="hotels.html" class="bar">
-      <label>Check in <input type="date" required /></label>
-      <label>Check out <input type="date" required /></label>
-      <label>Guests
-        <select>
-          <option>1 adult</option>
-          <option selected>2 adults</option>
-          <option>4 guests</option>
+    <form class="search-box" onsubmit="return false;">
+      <div class="field">
+        <label for="checkin">Check in</label>
+        <input type="date" id="checkin" />
+      </div>
+
+      <div class="field">
+        <label for="checkout">Check out</label>
+        <input type="date" id="checkout" />
+      </div>
+
+      <div class="field">
+        <label for="guests">Guests</label>
+        <select id="guests">
+          <option value="1 adult">1 adult</option>
+          <option value="2 adults" selected>2 adults</option>
+          <option value="3 adults">3 adults</option>
+          <option value="4 adults">4 adults</option>
         </select>
-      </label>
-      <button class="btn" type="submit">Search</button>
+      </div>
+
+      <button type="button" class="btn-gold" id="search-btn">Search</button>
     </form>
+
+    <div class="demo-note">
+      <span>Demo website with sample data. Accent colour</span>
+      <span class="accent-sample" aria-label="Accent colour sample"></span>
+    </div>
   </main>
 
-  <footer>
-    Demo website with sample data.
-    <label>Accent colour <input type="color" id="color" value="#e8b884" /></label>
-  </footer>
-
-  <script src="app.js"></script>
   <script type="module" src="auth.js"></script>
 </body>
 </html>
-
