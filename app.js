@@ -23,11 +23,6 @@ if ($('#color')) {
   };
 }
 
-all('[data-msg]').forEach(b => b.onclick = e => {
-  e.preventDefault();
-  alert(b.dataset.msg);
-});
-
 if ($('#q')) {
   const f = () => {
     let n = 0;
