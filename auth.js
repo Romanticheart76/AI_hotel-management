@@ -29,6 +29,27 @@ function showMessage(text, isError = false) {
   msgBox.style.color = isError ? "#b91c1c" : "#15803d";
 }
 
+function hideLoginButtonOnOtherPages(page) {
+  if (page === HOME_PAGE || PUBLIC_PAGES.has(page)) return;
+
+  document.querySelectorAll("header a, header button, nav a, nav button, [data-auth-guest-only]").forEach((el) => {
+    const href = (el.getAttribute("href") || "").toLowerCase();
+    const text = (el.textContent || "").trim().toLowerCase();
+
+    if (
+      el.hasAttribute("data-auth-guest-only") ||
+      href.includes("login.html") ||
+      href.includes("signup.html") ||
+      text === "login / sign up" ||
+      text === "sign up / login" ||
+      text === "login" ||
+      text === "sign up"
+    ) {
+      el.style.setProperty("display", "none", "important");
+    }
+  });
+}
+
 function ensureAuthGuardOverlay() {
   let guard = document.querySelector("#auth-guard-overlay");
   if (guard) return guard;
@@ -208,6 +229,8 @@ function syncAuthUI(session) {
     el.style.display = isHome && !loggedIn ? "" : "none";
   });
 
+  hideLoginButtonOnOtherPages(page);
+
   if (!loggedIn && !isPublic) {
     setProtectedPageLocked(true);
     window.location.replace(LOGIN_PAGE);
@@ -220,6 +243,8 @@ function syncAuthUI(session) {
     window.location.replace(DASHBOARD_PAGE);
   }
 }
+
+hideLoginButtonOnOtherPages(getCurrentPage());
 
 if (!PUBLIC_PAGES.has(getCurrentPage())) {
   document.documentElement.style.visibility = "hidden";
