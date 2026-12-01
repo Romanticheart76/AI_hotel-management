@@ -84,3 +84,14 @@ all('.city').forEach(b => b.onclick = () => {
 if ($('#plan')) {
   $('#plan').textContent = new URLSearchParams(location.search).get('plan') || 'none';
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+  const activeNav = document.querySelector('header nav a[aria-current="page"]');
+  if (activeNav) {
+    activeNav.scrollIntoView({
+      behavior: "instant",
+      inline: "center",
+      block: "nearest"
+    });
+  }
+});
