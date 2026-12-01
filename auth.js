@@ -6,7 +6,9 @@ const SUPABASE_ANON_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const LOGIN_PAGE = "login.html";
+const SIGNUP_PAGE = "signup.html";
 const DASHBOARD_PAGE = "dashboard.html";
+const PUBLIC_PAGES = new Set([LOGIN_PAGE, SIGNUP_PAGE]);
 
 const emailInput = document.querySelector("#auth-email");
 const passwordInput = document.querySelector("#auth-password");
@@ -24,6 +26,77 @@ function showMessage(text, isError = false) {
   if (!msgBox) return;
   msgBox.textContent = text;
   msgBox.style.color = isError ? "#b91c1c" : "#15803d";
+}
+
+function ensureAuthGuardOverlay() {
+  let guard = document.querySelector("#auth-guard-overlay");
+  if (guard) return guard;
+
+  guard = document.createElement("div");
+  guard.id = "auth-guard-overlay";
+  guard.style.cssText = [
+    "position: fixed",
+    "inset: 0",
+    "z-index: 99999",
+    "display: none",
+    "align-items: center",
+    "justify-content: center",
+    "padding: 20px",
+    "background: rgba(10, 31, 92, 0.92)",
+    "backdrop-filter: blur(4px)",
+    "font-family: Arial, sans-serif"
+  ].join(";");
+
+  guard.innerHTML = `
+    <div style="
+      background: #ffffff;
+      color: #0a1f5c;
+      width: 100%;
+      max-width: 380px;
+      padding: 28px 24px;
+      border-radius: 16px;
+      text-align: center;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+    ">
+      <h3 style="margin: 0 0 8px; font-size: 22px;">Session Expired / Logged Out</h3>
+      <p style="margin: 0 0 20px; color: #4b5563; font-size: 14px; line-height: 1.5;">
+        Is page ko use karne ke liye pehle login karein.
+      </p>
+      <button type="button" id="first-login-btn" style="
+        width: 100%;
+        padding: 13px 16px;
+        border: 0;
+        border-radius: 8px;
+        background: #f5b82e;
+        color: #0a1f5c;
+        font-weight: bold;
+        font-size: 16px;
+        cursor: pointer;
+      ">First Login</button>
+    </div>
+  `;
+
+  document.body.appendChild(guard);
+
+  guard.querySelector("#first-login-btn")?.addEventListener("click", () => {
+    window.location.href = LOGIN_PAGE;
+  });
+
+  return guard;
+}
+
+function setProtectedPageLocked(locked) {
+  const guard = ensureAuthGuardOverlay();
+
+  document.body.style.overflow = locked ? "hidden" : "";
+  guard.style.display = locked ? "flex" : "none";
+
+  // Page ke baqi elements par click/interaction rokne ke liye
+  Array.from(document.body.children).forEach((child) => {
+    if (child.id === "auth-guard-overlay" || child.tagName === "SCRIPT") return;
+    child.style.pointerEvents = locked ? "none" : "";
+    child.style.userSelect = locked ? "none" : "";
+  });
 }
 
 export async function loginUser(email, password) {
@@ -87,6 +160,7 @@ export async function signupUser(email, password, fullName = "") {
 
 export async function logoutUser() {
   await supabase.auth.signOut();
+  setProtectedPageLocked(!PUBLIC_PAGES.has(getCurrentPage()));
   window.location.href = LOGIN_PAGE;
 }
 
@@ -123,6 +197,7 @@ document.addEventListener("click", async (e) => {
 function syncAuthUI(session) {
   const page = getCurrentPage();
   const loggedIn = Boolean(session?.user);
+  const isPublic = PUBLIC_PAGES.has(page);
 
   document.querySelectorAll("[data-auth-user-only]").forEach((el) => {
     el.style.display = loggedIn ? "" : "none";
@@ -132,16 +207,32 @@ function syncAuthUI(session) {
     el.style.display = loggedIn ? "none" : "";
   });
 
-  if (page === LOGIN_PAGE && loggedIn) {
-    window.location.href = DASHBOARD_PAGE;
+  if (!loggedIn && !isPublic) {
+    setProtectedPageLocked(true);
+    window.location.replace(LOGIN_PAGE);
+    return;
   }
+
+  setProtectedPageLocked(false);
+
+  if (page === LOGIN_PAGE && loggedIn) {
+    window.location.replace(DASHBOARD_PAGE);
+  }
+}
+
+// Session check hone se pehle protected page ka content temporary hide rakhein
+if (!PUBLIC_PAGES.has(getCurrentPage())) {
+  document.documentElement.style.visibility = "hidden";
 }
 
 const {
   data: { session: initialSession }
 } = await supabase.auth.getSession();
+
+document.documentElement.style.visibility = "visible";
 syncAuthUI(initialSession);
 
 supabase.auth.onAuthStateChange((_event, session) => {
+  document.documentElement.style.visibility = "visible";
   syncAuthUI(session);
 });
