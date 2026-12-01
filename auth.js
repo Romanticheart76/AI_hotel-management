@@ -5,6 +5,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+const HOME_PAGE = "index.html";
 const LOGIN_PAGE = "login.html";
 const SIGNUP_PAGE = "signup.html";
 const DASHBOARD_PAGE = "dashboard.html";
@@ -19,7 +20,7 @@ const msgBox = document.querySelector("#auth-msg");
 
 function getCurrentPage() {
   const path = window.location.pathname.split("/").pop();
-  return path || "index.html";
+  return path || HOME_PAGE;
 }
 
 function showMessage(text, isError = false) {
@@ -91,7 +92,6 @@ function setProtectedPageLocked(locked) {
   document.body.style.overflow = locked ? "hidden" : "";
   guard.style.display = locked ? "flex" : "none";
 
-  // Page ke baqi elements par click/interaction rokne ke liye
   Array.from(document.body.children).forEach((child) => {
     if (child.id === "auth-guard-overlay" || child.tagName === "SCRIPT") return;
     child.style.pointerEvents = locked ? "none" : "";
@@ -198,13 +198,14 @@ function syncAuthUI(session) {
   const page = getCurrentPage();
   const loggedIn = Boolean(session?.user);
   const isPublic = PUBLIC_PAGES.has(page);
+  const isHome = page === HOME_PAGE;
 
   document.querySelectorAll("[data-auth-user-only]").forEach((el) => {
-    el.style.display = loggedIn ? "" : "none";
+    el.style.display = isHome && loggedIn ? "" : "none";
   });
 
   document.querySelectorAll("[data-auth-guest-only]").forEach((el) => {
-    el.style.display = loggedIn ? "none" : "";
+    el.style.display = isHome && !loggedIn ? "" : "none";
   });
 
   if (!loggedIn && !isPublic) {
@@ -220,7 +221,6 @@ function syncAuthUI(session) {
   }
 }
 
-// Session check hone se pehle protected page ka content temporary hide rakhein
 if (!PUBLIC_PAGES.has(getCurrentPage())) {
   document.documentElement.style.visibility = "hidden";
 }
