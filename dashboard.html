@@ -8,7 +8,7 @@
 </head>
 <body>
   <header>
-    <a class="logo" href="index.html">🏨 AI Hotel</a>
+    <a class="logo" href="index.html">AI Hotel</a>
     <nav>
       <a href="index.html">Home</a>
       <a href="hotels.html">Hotels</a>
@@ -24,41 +24,228 @@
 
   <main>
     <section class="hero">
-      <h1>Hotel manager dashboard</h1>
-      <p>Sample overview.</p>
+      <h1>Hotel Manager Dashboard</h1>
+      <p>Apne hotel ka AI knowledge base set karein aur live guest bookings monitor karein.</p>
     </section>
 
-    <div class="grid">
-      <article><p>Total bookings</p><h2>248</h2></article>
-      <article><p>Total guests</p><h2>1,248</h2></article>
-      <article><p>Total revenue</p><h2>$12,540</h2></article>
-      <article><p>Rating</p><h2>4.8</h2></article>
-    </div>
+    <!-- Live KPIs -->
+    <section id="kpi-section" style="margin-top: 20px; padding: 16px; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <h2>Live Overview</h2>
+        <button type="button" id="refresh-bookings-btn">Refresh Live Data</button>
+      </div>
 
-    <h2>Booking trends</h2>
-    <div class="chart">
-      <div style="height:30%"><span>Jan</span></div>
-      <div style="height:45%"><span>Feb</span></div>
-      <div style="height:50%"><span>Mar</span></div>
-      <div style="height:65%"><span>Apr</span></div>
-      <div style="height:78%"><span>May</span></div>
-      <div style="height:95%"><span>Jun</span></div>
-    </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 14px;">
+        <article style="padding: 12px; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;">
+          <p>Total Bookings</p>
+          <h2 id="kpi-total-bookings">0</h2>
+        </article>
+        <article style="padding: 12px; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;">
+          <p>Confirmed Revenue</p>
+          <h2 id="kpi-total-revenue">$0</h2>
+        </article>
+        <article style="padding: 12px; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;">
+          <p>Total Nights</p>
+          <h2 id="kpi-total-nights">0</h2>
+        </article>
+      </div>
+    </section>
 
-    <h2>Recent bookings</h2>
-    <table>
-      <tr><td>John Smith</td><td>Nov 18, 2026</td></tr>
-      <tr><td>Sarah Johnson</td><td>Nov 17, 2026</td></tr>
-      <tr><td>Mike Davis</td><td>Nov 16, 2026</td></tr>
-    </table>
+    <!-- Hotel Configuration Form -->
+    <section id="hotel-config-section" style="margin-top: 24px; padding: 16px; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px;">
+      <h2>Hotel Configuration (AI Agent Knowledge)</h2>
+      <p>Jo details aap yahan save karein ge, AI Agent unhi rates, timings aur rules ke mutabiq guests se baat kare ga.</p>
+
+      <form id="hotel-config-form" style="display: grid; gap: 12px; margin-top: 12px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+          <div>
+            <label for="cfg-hotel-name">Hotel Name</label>
+            <input id="cfg-hotel-name" type="text" required placeholder="AI Hotel Flagship" style="width: 100%; padding: 8px;">
+          </div>
+          <div>
+            <label for="cfg-city">City</label>
+            <input id="cfg-city" type="text" required placeholder="Lahore" style="width: 100%; padding: 8px;">
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px;">
+          <div>
+            <label for="cfg-checkin">Check-in Time</label>
+            <input id="cfg-checkin" type="text" required value="14:00" style="width: 100%; padding: 8px;">
+          </div>
+          <div>
+            <label for="cfg-checkout">Check-out Time</label>
+            <input id="cfg-checkout" type="text" required value="12:00" style="width: 100%; padding: 8px;">
+          </div>
+        </div>
+
+        <div>
+          <label for="cfg-rooms">Rooms &amp; Rates (JSON)</label>
+          <textarea id="cfg-rooms" rows="5" required style="width: 100%; padding: 8px; font-family: monospace;"></textarea>
+        </div>
+
+        <div>
+          <label for="cfg-policies">Hotel Policies</label>
+          <textarea id="cfg-policies" rows="2" required style="width: 100%; padding: 8px;"></textarea>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <button type="submit" id="save-hotel-btn">Save Hotel Settings</button>
+          <span id="hotel-save-status"></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- Live Bookings Table -->
+    <section id="live-bookings-section" style="margin-top: 24px; padding: 16px; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px;">
+      <h2>Live Bookings</h2>
+      <div style="overflow-x: auto; margin-top: 12px;">
+        <table style="width: 100%;">
+          <thead>
+            <tr>
+              <th>Guest</th>
+              <th>Phone</th>
+              <th>Room</th>
+              <th>Check-in</th>
+              <th>Nights</th>
+              <th>Total</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="live-bookings-tbody">
+            <tr><td colspan="7">Loading live bookings...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <footer>
-    Demo website with sample data.
+    AI Hotel Management Platform
     <label>Accent colour <input type="color" id="color" value="#e8b84a"></label>
   </footer>
 
   <script src="app.js"></script>
   <script type="module" src="auth.js"></script>
+  <script type="module">
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+    const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
+    const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "YOUR_SUPABASE_ANON_KEY";
+
+    const sb = window.supabaseClient || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const form = document.getElementById("hotel-config-form");
+    const statusEl = document.getElementById("hotel-save-status");
+    const tbody = document.getElementById("live-bookings-tbody");
+    const refreshBtn = document.getElementById("refresh-bookings-btn");
+
+    let activeHotelId = null;
+
+    function esc(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function loadHotelConfig() {
+      const { data, error } = await sb.from("hotels").select("*").limit(1);
+      if (error || !data || !data[0]) {
+        if (statusEl) statusEl.textContent = "Hotel profile load nahi ho saka (anon key check karein).";
+        return;
+      }
+
+      const h = data[0];
+      activeHotelId = h.id;
+      window.activeHotelId = h.id;
+
+      document.getElementById("cfg-hotel-name").value = h.hotel_name || "";
+      document.getElementById("cfg-city").value = h.city || "";
+      document.getElementById("cfg-checkin").value = h.check_in_time || "14:00";
+      document.getElementById("cfg-checkout").value = h.check_out_time || "12:00";
+      document.getElementById("cfg-rooms").value = JSON.stringify(h.rooms || [], null, 2);
+      document.getElementById("cfg-policies").value = h.policies || "";
+    }
+
+    async function loadBookings() {
+      if (!tbody) return;
+
+      const { data: bookings, error } = await sb
+        .from("bookings")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="7">Error: ${esc(error.message)}</td></tr>`;
+        return;
+      }
+
+      const list = bookings || [];
+      const totalBookings = list.length;
+      const totalRevenue = list.reduce((acc, row) => acc + Number(row.total_price || 0), 0);
+      const totalNights = list.reduce((acc, row) => acc + Number(row.nights || 0), 0);
+
+      document.getElementById("kpi-total-bookings").textContent = String(totalBookings);
+      document.getElementById("kpi-total-revenue").textContent = `$${totalRevenue}`;
+      document.getElementById("kpi-total-nights").textContent = String(totalNights);
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7">Abhi koi live booking nahi hai. AI Lab mein test booking karein!</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list
+        .map(
+          (b) => `
+        <tr>
+          <td>${esc(b.guest_name)}</td>
+          <td>${esc(b.guest_phone)}</td>
+          <td>${esc(b.room_type)}</td>
+          <td>${esc(b.check_in)}</td>
+          <td>${Number(b.nights)}</td>
+          <td>$${Number(b.total_price)}</td>
+          <td>${esc(b.status)}</td>
+        </tr>
+      `
+        )
+        .join("");
+    }
+
+    form?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!activeHotelId) return;
+
+      let parsedRooms;
+      try {
+        parsedRooms = JSON.parse(document.getElementById("cfg-rooms").value);
+        if (!Array.isArray(parsedRooms)) throw new Error("Rooms must be a JSON array");
+      } catch (err) {
+        statusEl.textContent = "Rooms JSON ghalat hai: " + err.message;
+        return;
+      }
+
+      statusEl.textContent = "Saving...";
+      const payload = {
+        hotel_name: document.getElementById("cfg-hotel-name").value.trim(),
+        city: document.getElementById("cfg-city").value.trim(),
+        check_in_time: document.getElementById("cfg-checkin").value.trim(),
+        check_out_time: document.getElementById("cfg-checkout").value.trim(),
+        rooms: parsedRooms,
+        policies: document.getElementById("cfg-policies").value.trim(),
+      };
+
+      const { error } = await sb.from("hotels").update(payload).eq("id", activeHotelId);
+      statusEl.textContent = error
+        ? "Save error: " + error.message
+        : "Saved! AI Agent ab naye hotel rules/rates use kare ga.";
+    });
+
+    refreshBtn?.addEventListener("click", loadBookings);
+
+    await loadHotelConfig();
+    await loadBookings();
+  </script>
 </body>
 </html>
