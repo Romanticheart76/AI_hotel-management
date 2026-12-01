@@ -1,9 +1,91 @@
-const $, constsupabaseurl=,  https://your-project.supabase.co;   = constsupabasekey='sb_publishable_; s=>document.querySelector(s),all=s=>document.querySelectorAll(s);
-const setColor=c=>document.documentElement.style.setProperty('--gold',c);
-try{const c=localStorage.getItem('color');if(c){setColor(c);$('#color').value=c}}catch(e){}
-$('#color').oninput=e=>{setColor(e.target.value);try{localStorage.setItem('color',e.target.value)}catch(x){}};
-all('[data-msg]').forEach(b=>b.onclick=e=>{e.preventDefault();alert(b.dataset.msg)});
-if($('#q')){const f=()=>{let n=0;all('.hotel').forEach(h=>{h.hidden=!(h.textContent.toLowerCase().includes($('#q').value.trim().toLowerCase())&&+h.dataset.price<=+$('#max').value);if(!h.hidden)n++});$('#none').hidden=n>0};$('#q').oninput=f;$('#max').onchange=f}
-if($('#chat'))$('#chat').onsubmit=e=>{e.preventDefault();const add=(t,c)=>{const p=document.createElement('p');p.textContent=t;p.className=c;$('#log').append(p)};const q=$('#msg').value;add(q,'me');const s=q.toLowerCase();add(s.includes('dubai')?'Royal Palm Resort in Dubai, $249 per night.':s.includes('price')?'Sample rooms start at $149 per night.':'This is a demo. Ask about Dubai or price.','');e.target.reset()};
-all('.city').forEach(b=>b.onclick=()=>$('#map').src='https://maps.google.com/maps?output=embed&q='+encodeURIComponent(b.textContent));
-if($('#plan'))$('#plan').textContent=new URLSearchParams(location.search).get('plan')||'none';
+const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
+const EDGE_FUNCTION_NAME = "hotel-ai-chat";
+
+const $ = s => document.querySelector(s);
+const all = s => document.querySelectorAll(s);
+
+const setColor = c => document.documentElement.style.setProperty('--gold', c);
+try {
+  const c = localStorage.getItem('color');
+  if (c) {
+    setColor(c);
+    if ($('#color')) $('#color').value = c;
+  }
+} catch (e) {}
+
+if ($('#color')) {
+  $('#color').oninput = e => {
+    setColor(e.target.value);
+    try {
+      localStorage.setItem('color', e.target.value);
+    } catch (x) {}
+  };
+}
+
+all('[data-msg]').forEach(b => b.onclick = e => {
+  e.preventDefault();
+  alert(b.dataset.msg);
+});
+
+if ($('#q')) {
+  const f = () => {
+    let n = 0;
+    all('.hotel').forEach(h => {
+      h.hidden = !(h.textContent.toLowerCase().includes($('#q').value.trim().toLowerCase()) && +h.dataset.price <= +$('#max').value);
+      if (!h.hidden) n++;
+    });
+    if ($('#none')) $('#none').hidden = n > 0;
+  };
+  $('#q').oninput = f;
+  if ($('#max')) $('#max').onchange = f;
+}
+
+if ($('#chat')) {
+  $('#chat').onsubmit = async e => {
+    e.preventDefault();
+    const input = $('#msg');
+    const q = input.value.trim();
+    if (!q) return;
+
+    const add = (t, c) => {
+      const p = document.createElement('p');
+      p.textContent = t;
+      p.className = c;
+      $('#log').appendChild(p);
+      $('#log').scrollTop = $('#log').scrollHeight;
+    };
+
+    add(q, 'me');
+    input.value = '';
+    add('Thinking...', 'bot');
+    const thinkingMsg = $('#log').lastElementChild;
+
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/${EDGE_FUNCTION_NAME}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`
+        },
+        body: JSON.stringify({ message: q })
+      });
+
+      const data = await res.json();
+      thinkingMsg.textContent = data.reply || data.message || data.output || 'No reply received.';
+    } catch (err) {
+      thinkingMsg.textContent = 'Connection error: ' + err.message;
+    }
+  };
+}
+
+all('.city').forEach(b => b.onclick = () => {
+  if ($('#map')) {
+    $('#map').src = 'https://maps.google.com/maps?output=embed&q=' + encodeURIComponent(b.textContent);
+  }
+});
+
+if ($('#plan')) {
+  $('#plan').textContent = new URLSearchParams(location.search).get('plan') || 'none';
+}
