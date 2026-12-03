@@ -1,5 +1,6 @@
 const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
-const SUPABASE_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
+const SUPABASE_KEY =
+  "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
 const EDGE_FUNCTION_NAME = "hotel-ai-chat";
 
 const $ = s => document.querySelector(s);
@@ -57,15 +58,20 @@ if ($('#chat')) {
     const thinkingMsg = $('#log').lastElementChild;
 
     try {
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/${EDGE_FUNCTION_NAME}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`
-        },
-        body: JSON.stringify({ message: q })
-      });
+      const res = await fetch(
+        `${SUPABASE_URL}/functions/v1/${EDGE_FUNCTION_NAME}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`
+          },
+          body: JSON.stringify({
+            message: q,
+            hotel_id: 'PASTE_FULL_HOTEL_UUID_HERE'
+          })
+        });
 
       const data = await res.json();
       thinkingMsg.textContent = data.reply || data.message || data.output || 'No reply received.';
