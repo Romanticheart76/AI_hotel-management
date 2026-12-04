@@ -1,39 +1,186 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign Up - AI Hotel</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign Up | AI Hotel</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    * { box-sizing: border-box; font-family: Arial, sans-serif; }
-    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #0a1f5c, #123a9c); }
-    .card { background: #fff; width: 92%; max-width: 380px; padding: 28px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
-    h2 { margin: 0 0 6px; color: #0a1f5c; }
-    p.sub { margin: 0 0 18px; color: #666; font-size: 14px; }
-    input { width: 100%; padding: 12px; margin-bottom: 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; }
-    button { width: 100%; padding: 13px; border: 0; border-radius: 8px; background: #f5b82e; color: #0a1f5c; font-weight: bold; font-size: 16px; cursor: pointer; }
-    #msg { min-height: 20px; margin: 8px 0; font-size: 14px; }
-    .switch { text-align: center; margin-top: 14px; font-size: 14px; }
-    .switch a { color: #123a9c; font-weight: bold; }
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; }
+    .wrap { max-width: 440px; margin: 24px auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; }
+    .top-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .top-links a { padding: 7px 11px; border-radius: 8px; background: #0f172a; border: 1px solid #334155; color: #f8fafc; text-decoration: none; font-size: 13px; font-weight: 600; }
+    .top-links a.gold { background: #e8b84a; border-color: #e8b84a; color: #0f172a; }
+    label { display: block; font-size: 13px; color: #cbd5e1; margin-top: 12px; margin-bottom: 5px; }
+    input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 15px; }
+    #otpCode { letter-spacing: 6px; font-size: 20px; font-weight: 700; text-align: center; }
+    button { width: 100%; margin-top: 14px; padding: 11px 14px; border: none; border-radius: 8px; background: #10b981; color: #052e16; font-size: 15px; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #334155; color: #f8fafc; margin-top: 10px; }
+    .msg { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #0f172a; border: 1px solid #334155; font-size: 13px; line-height: 1.45; white-space: pre-line; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
-  <div class="card">
+  <div class="wrap">
+    <div class="top-links">
+      <a href="index.html">&larr; Home</a>
+      <a href="login.html">Login</a>
+      <a class="gold" href="subscription.html">Plans ($29 / $99 / $299)</a>
+    </div>
+
     <h2>Create Account</h2>
-    <p class="sub">Start managing your hotel with AI</p>
+
     <form id="signupForm">
-      <input type="text" id="name" placeholder="Hotel or your name" required>
-      <input type="email" id="email" placeholder="Email" required>
-      <input type="password" id="password" placeholder="Password (min 6 characters)" required>
-      <div id="msg"></div>
-      <button type="submit">Sign Up</button>
+      <label for="fullName">Full Name</label>
+      <input id="fullName" type="text" placeholder="Your name" required />
+
+      <label for="email">Email Address</label>
+      <input id="email" type="email" placeholder="you@example.com" required />
+
+      <label for="password">Password (min 6 chars)</label>
+      <input id="password" type="password" minlength="6" placeholder="Create password" required />
+
+      <button id="sendCodeBtn" type="submit">Send 6-Digit Verification Code</button>
     </form>
-    <div class="switch">Already have an account? <a href="login.html">Log In</a></div>
+
+    <div id="otpBox" class="hidden">
+      <p class="msg" style="margin-top:16px;">
+        6-digit verification code aapke email par bhej diya gaya hai. Neeche 6 hindsoun ka code likhein:
+      </p>
+
+      <label for="otpCode">6-Digit Code</label>
+      <input
+        id="otpCode"
+        type="text"
+        inputmode="numeric"
+        maxlength="6"
+        pattern="[0-9]{6}"
+        placeholder="000000"
+      />
+
+      <button id="verifyOtpBtn" type="button" onclick="verifyEmailOtp()">Verify Code &amp; Activate</button>
+      <button id="resendOtpBtn" class="secondary" type="button" onclick="resendOtp()">Resend 6-Digit Code</button>
+    </div>
+
+    <div id="statusBox" class="msg">Enter details to receive your 6-digit email verification code.</div>
   </div>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="auth.js"></script>
+
   <script>
-    document.getElementById("signupForm").addEventListener("submit", handleSignup);
+    const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let pendingEmail = "";
+    let pendingFullName = "";
+
+    function setStatus(text) {
+      document.getElementById("statusBox").textContent = text;
+    }
+
+    document.getElementById("signupForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const fullName = document.getElementById("fullName").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const btn = document.getElementById("sendCodeBtn");
+
+      btn.disabled = true;
+      setStatus("Sending 6-digit verification code...");
+
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: fullName }
+        }
+      });
+
+      btn.disabled = false;
+
+      if (error) {
+        setStatus("Sign up error: " + error.message);
+        return;
+      }
+
+      pendingEmail = email;
+      pendingFullName = fullName;
+
+      // Agar session foran ban gaya (email confirmation off ho) to direct dashboard
+      if (data.session) {
+        window.location.href = "dashboard.html";
+        return;
+      }
+
+      document.getElementById("otpBox").classList.remove("hidden");
+      document.getElementById("otpCode").focus();
+      setStatus(`6-digit code sent to ${email}. Check Inbox or Spam folder.`);
+    });
+
+    async function verifyEmailOtp() {
+      const token = document.getElementById("otpCode").value.replace(/\D/g, "").trim();
+      const verifyBtn = document.getElementById("verifyOtpBtn");
+
+      if (!pendingEmail) {
+        setStatus("Pehle sign up form se email aur 6-digit code bhejein.");
+        return;
+      }
+
+      if (token.length !== 6) {
+        setStatus("Please enter a valid 6-digit code (6 numbers).");
+        return;
+      }
+
+      verifyBtn.disabled = true;
+      setStatus("Verifying 6-digit code...");
+
+      const { data, error } = await sb.auth.verifyOtp({
+        email: pendingEmail,
+        token,
+        type: "email"
+      });
+
+      verifyBtn.disabled = false;
+
+      if (error) {
+        setStatus("Verification failed: " + error.message);
+        return;
+      }
+
+      if (pendingFullName && data.user) {
+        await sb.auth.updateUser({ data: { full_name: pendingFullName } }).catch(() => {});
+      }
+
+      setStatus("Email verified! Redirecting to dashboard...");
+      window.location.href = "dashboard.html";
+    }
+
+    async function resendOtp() {
+      if (!pendingEmail) {
+        setStatus("Pehle sign up form submit karein.");
+        return;
+      }
+
+      const resendBtn = document.getElementById("resendOtpBtn");
+      resendBtn.disabled = true;
+      setStatus("Resending 6-digit code...");
+
+      const { error } = await sb.auth.resend({
+        type: "signup",
+        email: pendingEmail
+      });
+
+      resendBtn.disabled = false;
+
+      if (error) {
+        setStatus("Resend failed: " + error.message);
+        return;
+      }
+
+      setStatus(`New 6-digit code sent to ${pendingEmail}.`);
+    }
   </script>
+  <script src="app.js"></script>
+  <script type="module" src="auth.js"></script>
 </body>
 </html>
