@@ -34,6 +34,15 @@
         <p>Visa, Mastercard, PayPal and Stripe are planned. No card details are collected on this demo.</p>
         <button class="btn" data-msg="Payments are not active yet. Stripe or another provider will be added.">Pay now</button>
       </article>
+      <article>
+        <h3>Crypto Payment (USDT - TRC20)</h3>
+        <p>Send USDT only on the <strong>TRON (TRC20)</strong> network to your Trust Wallet address below:</p>
+        <p><code id="usdt-trc20-addr">TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs</code></p>
+
+
+        <button class="btn" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('usdt-trc20-addr').textContent.trim())">Copy TRC20 Address</button>
+        <p><small>After sending, share your TxID with support so your subscription can be activated.</small></p>
+      </article>
 
       <article>
         <h3>Admin panel</h3>
