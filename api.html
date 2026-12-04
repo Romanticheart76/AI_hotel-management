@@ -1,58 +1,168 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>API | AI Hotel</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hotel Manager API</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .plans { display: grid; gap: 12px; margin-top: 12px; }
+    button { background: #10b981; color: #052e16; border: none; padding: 10px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #334155; color: #f8fafc; }
+    input, select, textarea { width: 100%; box-sizing: border-box; margin-top: 8px; margin-bottom: 10px; padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; }
+    pre { background: #020617; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+    .muted { color: #94a3b8; font-size: 14px; }
+  </style>
 </head>
 <body>
-  <header>
-    <a class="logo" href="index.html">🏨 AI Hotel</a>
-    <nav>
-      <a href="index.html">Home</a>
-      <a href="hotels.html">Hotels</a>
-      <a href="demo.html">Free Demo</a>
-      <a href="dashboard.html">Dashboard</a>
-      <a href="subscription.html">Subscription</a>
-      <a href="ai-lab.html">AI Lab</a>
-      <a href="locations.html">Maps</a>
-      <a href="api.html" aria-current="page">API</a>
-      <a href="payment.html">Payment &amp; Admin</a>
-    </nav>
-  </header>
-
-  <main>
-    <section class="hero">
-      <h1>Hotel AI API</h1>
-      <p>Add AI to your hotel. Powered by the OpenAI API.</p>
-      <button class="btn" data-msg="API sales will open after the backend is built.">Request API access</button>
-    </section>
-
-    <div class="grid">
-      <article>
-        <h3>Smart chatbot</h3>
-        <p>Answers guest questions.</p>
-      </article>
-
-      <article>
-        <h3>Voice assistant</h3>
-        <p>Planned feature.</p>
-      </article>
-
-      <article>
-        <h3>Automated support</h3>
-        <p>Planned feature.</p>
-      </article>
+  <div class="card">
+    <h2>Hotel Manager API Keys</h2>
+    <p class="muted" id="authStatus">Checking session...</p>
+    <div class="plans">
+      <div class="card">
+        <strong>Starter Plan</strong> — 1,000 requests/month (`hotel_data` + `ai_chat` via `gemini-3.5-flash-lite`)
+        <div style="margin-top:10px;">
+          <button onclick="requestKey('starter', 1000)">Request Starter Key</button>
+        </div>
+      </div>
+      <div class="card">
+        <strong>Pro Plan</strong> — 10,000 requests/month (`hotel_data` + `ai_chat` via `gemini-3.5-flash-lite`)
+        <div style="margin-top:10px;">
+          <button onclick="requestKey('pro', 10000)">Request Pro Key</button>
+        </div>
+      </div>
     </div>
-  </main>
+  </div>
 
-  <footer>
-    Demo website with sample data.
-    <label>Accent colour <input type="color" id="color" value="#e8b84a"></label>
-  </footer>
+  <div class="card">
+    <h3>Your API Keys</h3>
+    <div id="keysList" class="muted">Loading keys...</div>
+  </div>
 
-  <script src="app.js"></script>
-  <script type="module" src="auth.js"></script>
+  <div class="card">
+    <h3>Test Live Endpoint (`hotel-manager-api`)</h3>
+    <input id="testApiKey" type="text" placeholder="Paste active hm_live_... API key" />
+    <select id="testAction">
+      <option value="hotel_data">hotel_data</option>
+      <option value="ai_chat">ai_chat (gemini-3.5-flash-lite)</option>
+    </select>
+    <textarea id="testMessage" rows="2" placeholder="Guest question (for ai_chat), e.g. What rooms are available?"></textarea>
+    <button onclick="testEndpoint()">Send Request</button>
+    <pre id="testOutput">Response will appear here...</pre>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
+    const API_ENDPOINT = `${SUPABASE_URL}/functions/v1/hotel-manager-api`;
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentUser = null;
+
+    async function initApiPage() {
+      const { data: { session } } = await sb.auth.getSession();
+      currentUser = session?.user || null;
+      const statusEl = document.getElementById("authStatus");
+
+      if (!currentUser) {
+        statusEl.textContent = "Please sign in first to request or manage API keys.";
+        document.getElementById("keysList").textContent = "Not signed in.";
+        return;
+      }
+
+      statusEl.textContent = `Signed in as ${currentUser.email}`;
+      loadKeys();
+    }
+
+    async function requestKey(plan, quota) {
+      if (!currentUser) return alert("Please sign in first.");
+      const generatedKey = "hm_live_" + crypto.randomUUID().replace(/-/g, "");
+
+      const { data, error } = await sb
+        .from("hotel_api_keys")
+        .insert({
+          owner_id: currentUser.id,
+          api_key: generatedKey,
+          plan,
+          monthly_quota: quota,
+          requests_used: 0,
+          status: "pending_verification"
+        })
+        .select()
+        .single();
+
+      if (error) {
+        alert("Error creating key: " + error.message);
+        return;
+      }
+
+      window.location.href = `../payment.html?plan=${encodeURIComponent(plan)}&key_id=${encodeURIComponent(data.id)}`;
+    }
+
+    async function loadKeys() {
+      const listEl = document.getElementById("keysList");
+      const { data, error } = await sb
+        .from("hotel_api_keys")
+        .select("*")
+        .eq("owner_id", currentUser.id)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        listEl.textContent = "Failed to load keys: " + error.message;
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        listEl.textContent = "No API keys yet. Select a plan above to generate one.";
+        return;
+      }
+
+      listEl.innerHTML = data.map(k => `
+        <div class="card">
+          <div><strong>Key:</strong> <code>${k.api_key}</code></div>
+          <div><strong>Plan:</strong> ${k.plan} | <strong>Status:</strong> ${k.status}</div>
+          <div><strong>Usage:</strong> ${k.requests_used} / ${k.monthly_quota}</div>
+          <div style="margin-top:8px;">
+            <button class="secondary" onclick="useKeyForTest('${k.api_key}')">Use in Tester</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function useKeyForTest(key) {
+      document.getElementById("testApiKey").value = key;
+    }
+
+    async function testEndpoint() {
+      const apiKey = document.getElementById("testApiKey").value.trim();
+      const action = document.getElementById("testAction").value;
+      const message = document.getElementById("testMessage").value.trim();
+      const outEl = document.getElementById("testOutput");
+
+      if (!apiKey) {
+        outEl.textContent = "Please enter an x-api-key.";
+        return;
+      }
+
+      outEl.textContent = "Sending request...";
+      const res = await fetch(API_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey
+        },
+        body: JSON.stringify({ action, message })
+      });
+
+      const json = await res.json().catch(() => ({}));
+      outEl.textContent = JSON.stringify({ status: res.status, data: json }, null, 2);
+    }
+
+    initApiPage();
+  </script>
+  <script src="../app.js"></script>
+  <script type="module" src="../auth.js"></script>
 </body>
 </html>
