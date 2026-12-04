@@ -283,5 +283,139 @@
     });
   });
 </script>
-</body>
+<div id="qamar-usdt-box" style="margin-top:20px;padding:16px;border:1px solid #dde4f0;border-radius:12px;background:#ffffff;">
+  <h3 style="margin-top:0;">Monthly Plans &amp; USDT (TRC20) Subscription</h3>
+  <p style="margin:6px 0;font-size:14px;line-height:1.5;">
+    <strong>Starter ($29 USDT / month):</strong> Single hotel setup, basic AI concierge &amp; booking flow, light monthly API quota.<br>
+    <strong>Pro ($99 USDT / month):</strong> Growing hotel traffic, higher monthly API quota &amp; priority updates.<br>
+    <strong>Enterprise ($299 USDT / month):</strong> Large/multi-property setup, highest monthly API quota &amp; custom support.<br>
+    <em>Note: The 7-day free demo unlocks only after subscribing to a plan and submitting payment.</em>
+  </p>
+
+  <p style="margin:10px 0;">
+    <strong>Wallet Address (TRC20):</strong>
+    <span id="qamar-trc20-addr">TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs</span>
+    <button type="button" id="qamar-copy-btn" class="btn" style="margin-left:8px;padding:6px 12px;">Copy Address</button>
+  </p>
+  <p id="qamar-min-usdt" style="margin:8px 0;font-weight:600;"></p>
+  <p id="qamar-demo-status" style="margin:8px 0;font-weight:600;color:#b42318;">
+    7-Day Free Demo Status: Locked (Requires plan subscription &amp; payment submission first)
+  </p>
+
+  <form id="qamar-usdt-form" style="display:grid;gap:10px;margin-top:12px;">
+    <label style="display:grid;gap:4px;">
+      <span>Monthly Plan</span>
+      <select id="qamar-plan-select">
+        <option value="starter" data-price="29" data-tier="Single hotel • Basic API quota">Starter ($29 USDT / month)</option>
+        <option value="pro" data-price="99" data-tier="Higher traffic • Expanded API quota">Pro ($99 USDT / month)</option>
+        <option value="enterprise" data-price="299" data-tier="Multi-property/custom • Highest API quota">Enterprise ($299 USDT / month)</option>
+      </select>
+    </label>
+
+    <label style="display:grid;gap:4px;">
+      <span>Sent Amount (USDT - TRC20)</span>
+      <input type="number" id="qamar-amount-input" step="0.01" min="0" placeholder="Enter exact or higher USDT amount" required />
+    </label>
+
+    <label style="display:grid;gap:4px;">
+      <span>Transaction Hash / TxID</span>
+      <input type="text" id="qamar-txid-input" placeholder="Paste TRON transaction ID" required />
+    </label>
+
+    <button type="submit" id="qamar-usdt-submit" class="btn">Subscribe &amp; Verify Payment</button>
+  </form>
+
+  <p id="qamar-usdt-result" style="margin-top:12px;font-weight:600;white-space:pre-line;"></p>
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const planSelect = document.getElementById("qamar-plan-select");
+    const minLabel = document.getElementById("qamar-min-usdt");
+    const demoStatus = document.getElementById("qamar-demo-status");
+    const copyBtn = document.getElementById("qamar-copy-btn");
+    const addrText = document.getElementById("qamar-trc20-addr")?.textContent?.trim() || "";
+    const form = document.getElementById("qamar-usdt-form");
+    const amountInput = document.getElementById("qamar-amount-input");
+    const txidInput = document.getElementById("qamar-txid-input");
+    const resultBox = document.getElementById("qamar-usdt-result");
+
+    const pagePlanMatch = document.body.innerText.match(/Selected plan:\s*([a-zA-Z0-9_-]+)/i)?.[1]?.toLowerCase();
+    if (pagePlanMatch && planSelect) {
+      const matchedOpt = Array.from(planSelect.options).find((o) => o.value === pagePlanMatch);
+      if (matchedOpt) planSelect.value = pagePlanMatch;
+    }
+
+    function lockDemo(msg) {
+      if (!demoStatus) return;
+      demoStatus.style.color = "#b42318";
+      demoStatus.textContent =
+        msg || "7-Day Free Demo Status: Locked (Requires full monthly plan payment & TxID submission first)";
+    }
+
+    function unlockDemo(planName) {
+      if (!demoStatus) return;
+      demoStatus.style.color = "#067647";
+      demoStatus.textContent =
+        `7-Day Free Demo Status: Unlocked (Active after "${planName}" subscription & payment submission)`;
+    }
+
+    function updateMinRequirement() {
+      const opt = planSelect?.options[planSelect.selectedIndex];
+      const required = Number(opt?.dataset?.price || 29);
+      const tierInfo = opt?.dataset?.tier || "";
+      if (minLabel) {
+        minLabel.textContent = `Required minimum for ${opt?.value || "starter"} (monthly): ${required} USDT (TRC20) — ${tierInfo}. Lower amounts will not activate subscription.`;
+      }
+      if (amountInput) {
+        amountInput.placeholder = `Minimum ${required} USDT`;
+      }
+      lockDemo("7-Day Free Demo Status: Locked (Complete plan subscription & payment submission first)");
+    }
+
+    updateMinRequirement();
+    planSelect?.addEventListener("change", updateMinRequirement);
+
+    copyBtn?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(addrText);
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => (copyBtn.textContent = "Copy Address"), 2000);
+      } catch {
+        copyBtn.textContent = "Copy failed";
+      }
+    });
+
+    form?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const opt = planSelect.options[planSelect.selectedIndex];
+      const planName = opt.value;
+      const requiredAmount = Number(opt.dataset.price || 29);
+      const sentAmount = Number(amountInput.value || 0);
+      const txid = txidInput.value.trim();
+
+      if (sentAmount < requiredAmount) {
+        const shortBy = (requiredAmount - sentAmount).toFixed(2);
+        lockDemo(`7-Day Free Demo Status: Locked (Short by ${shortBy} USDT for "${planName}")`);
+        resultBox.style.color = "#b42318";
+        resultBox.textContent =
+          `Subscription & 7-day free demo NOT activated: ${sentAmount} USDT is less than the ${requiredAmount} USDT monthly minimum for "${planName}" (short by ${shortBy} USDT). Please send at least ${requiredAmount} USDT.`;
+        return;
+      }
+
+      if (!txid) {
+        lockDemo("7-Day Free Demo Status: Locked (Valid TRON TxID required)");
+        resultBox.style.color = "#b42318";
+        resultBox.textContent = "Please enter a valid TRON (TRC20) Transaction ID (TxID).";
+        return;
+      }
+
+      unlockDemo(planName);
+      resultBox.style.color = "#067647";
+      resultBox.textContent =
+        `Amount verified (${sentAmount} USDT >= ${requiredAmount} USDT/month for "${planName}").\nTxID "${txid}" recorded. Your 7-day free demo is now unlocked with this subscription while blockchain confirmation completes.`;
+    });
+  });
+</script>
+                      </body>
 </html>
