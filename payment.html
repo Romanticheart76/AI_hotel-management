@@ -40,9 +40,36 @@
         <p><code id="usdt-trc20-addr">TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs</code></p>
 
 
-        <button class="btn" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('usdt-trc20-addr').textContent.trim())">Copy TRC20 Address</button>
+<button class="btn" type="button" id="copy-trc20-btn" onclick="copyTrc20Address()">
+     
+ Copy TRC20 Address</button>         <span id="copy-status-msg" style="margin-left: 8px; font-weight: 600;"></span>
+
         <p><small>After sending, share your TxID with support so your subscription can be activated.</small></p>
-      </article>
+        <form id="crypto-txid-form" onsubmit="submitCryptoPaymentRecord(event)" style="margin-top: 12px;">
+          <label for="crypto-amount">Amount (USDT)</label><br />
+          <input
+            id="crypto-amount"
+            type="number"
+            step="0.01"
+            min="1"
+            placeholder="e.g. 25.00"
+            required
+          /><br /><br />
+
+          <label for="crypto-txid">Transaction ID (TxID)</label><br />
+          <input
+            id="crypto-txid"
+            type="text"
+            placeholder="Paste TRC20 TxID / Hash"
+            required
+          /><br /><br />
+
+          <button id="submit-txid-btn" class="btn" type="submit">
+            Save Payment Record
+          </button>
+          <p id="txid-feedback" style="margin-top: 8px;"></p>
+        </form>
+                       </article>
 
       <article>
         <h3>Admin panel</h3>
@@ -59,5 +86,90 @@
 
   <script src="app.js"></script>
   <script type="module" src="auth.js"></script>
-</body>
+<script>
+  async function copyTrc20Address() {
+    const addrEl = document.getElementById("usdt-trc20-addr");
+    const statusEl = document.getElementById("copy-status-msg");
+    const textToCopy = addrEl ? addrEl.textContent.trim() : "";
+    if (!textToCopy) return;
+
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(textToCopy);
+      } else {
+        const tempInput = document.createElement("textarea");
+        tempInput.value = textToCopy;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand("copy");
+        document.body.removeChild(tempInput);
+      }
+
+      if (statusEl) {
+        statusEl.textContent = "Copied!";
+        setTimeout(() => { statusEl.textContent = ""; }, 2500);
+      }
+    } catch (err) {
+      if (statusEl) statusEl.textContent = "Copy failed";
+    }
+  }
+
+  async function submitCryptoPaymentRecord(event) {
+    event.preventDefault();
+
+    const feedbackEl = document.getElementById("txid-feedback");
+    const submitBtn = document.getElementById("submit-txid-btn");
+    const amountVal = parseFloat(document.getElementById("crypto-amount").value);
+    const txidVal = document.getElementById("crypto-txid").value.trim();
+    const walletVal = document.getElementById("usdt-trc20-addr").textContent.trim();
+
+    if (!txidVal || isNaN(amountVal) || amountVal <= 0) {
+      feedbackEl.textContent = "Please enter a valid USDT amount and TxID.";
+      return;
+    }
+
+    submitBtn.disabled = true;
+    feedbackEl.textContent = "Saving payment record...";
+
+    try {
+      const client = window.supabaseClient || window.supabase;
+      if (!client) {
+        throw new Error("Supabase client not found on payment.html.");
+      }
+
+      const { data: userData } = await client.auth.getUser();
+      const currentUserId = userData?.user?.id || null;
+      const urlParams = new URLSearchParams(window.location.search);
+      const selectedPlan = urlParams.get("plan") || "none";
+
+      const { error } = await client
+        .from("crypto_payments")
+        .insert([
+          {
+            user_id: currentUserId,
+            plan_name: selectedPlan,
+            network: "TRC20",
+            wallet_address: walletVal,
+            amount_usdt: amountVal,
+            txid: txidVal,
+            status: "pending_verification"
+          }
+        ]);
+
+      if (error) {
+        feedbackEl.textContent = error.code === "23505"
+          ? "Yeh TxID pehle se save hai."
+          : "Error: " + error.message;
+      } else {
+        feedbackEl.textContent = "Payment record save ho gaya! Status: pending_verification.";
+        document.getElementById("crypto-txid-form").reset();
+      }
+    } catch (err) {
+      feedbackEl.textContent = err.message || "Save karne mein masla aaya.";
+    } finally {
+      submitBtn.disabled = false;
+    }
+  }
+</script>
+                            </body>
 </html>
