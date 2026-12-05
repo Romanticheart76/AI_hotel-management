@@ -69,12 +69,17 @@ if ($('#chat')) {
           },
           body: JSON.stringify({
             message: q,
-            hotel_id: 'PASTE_FULL_HOTEL_UUID_HERE'
+            hotel_id:'75bd57a3-cef8-489d-9c22-4d535eddd7c7'
           })
         });
 
       const data = await res.json();
-      thinkingMsg.textContent = data.reply || data.message || data.output || 'No reply received.';
+    const rawReply = typeof data === 'string'
+  ? data
+  : (data.reply ?? data.response ?? data.message ?? data.output ?? data.text ?? 'No reply received.');
+thinkingMsg.textContent = typeof rawReply === 'string' ? rawReply : JSON.stringify(rawReply);
+
+
     } catch (err) {
       thinkingMsg.textContent = 'Connection error: ' + err.message;
     }
