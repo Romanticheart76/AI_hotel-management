@@ -172,12 +172,12 @@
     async function loadBookings() {
       if (!tbody) return;
 
-      const { data: bookings, error } = await sb
-        .from("bookings")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) {
+const { data: bookings, error } = await sb
+  .from("bookings")
+  .select("*")
+  .eq("hotel_id", "75bd57a3-cef8-489d-9c22-4d535eddd7c7")
+  .order("created_at", { ascending: false });
+   if (error) {
         tbody.innerHTML = `<tr><td colspan="7">Error: ${esc(error.message)}</td></tr>`;
         return;
       }
