@@ -383,10 +383,14 @@
       if (currentUser) record.user_id = currentUser.id;
       if (keyId) record.api_key_id = keyId;
 
-      const { error } = await sb.from("subscriptions").insert(record);
-      btn.disabled = false;
+            const { data: insertedRow, error } = await sb
+        .from("subscriptions")
+        .insert(record)
+        .select()
+        .single();
 
       if (error) {
+        btn.disabled = false;
         setStatus("Error submitting payment: " + error.message);
         return;
       }
@@ -394,6 +398,37 @@
       if (keyId) {
         await sb.from("hotel_api_keys").update({ status: "pending_verification" }).eq("id", keyId);
       }
+
+      setStatus("Payment saved. Verifying TRON TRC20 transaction...");
+
+      let finalStatus = "pending_verification";
+      let extraNote = "";
+      try {
+        const { data: verifyRes, error: verifyErr } = await sb.functions.invoke("Verify_Tron_Payment", {
+          body: {
+            subscription_id: insertedRow.id,
+            tx_hash: txHash,
+            plan,
+            sent_amount_usdt: sentAmount,
+          },
+        });
+        if (!verifyErr && verifyRes?.status) {
+          finalStatus = verifyRes.status;
+          if (verifyRes.reason) extraNote = `\nNote: ${verifyRes.reason}`;
+          if (typeof verifyRes.verified_usdt === "number") {
+            extraNote += `\nOn-chain USDT: ${verifyRes.verified_usdt}`;
+          }
+        }
+      } catch (_) {}
+
+      btn.disabled = false;
+      setStatus(
+        `Monthly subscription processed!\nPlan: ${plan.toUpperCase()} ($${minAmount} USDT/month)\nSent: ${sentAmount} USDT (TRC20)\nTxID: ${txHash}\nStatus: ${finalStatus}${extraNote}`
+      );
+      document.getElementById("paymentForm").reset();
+      syncPlanAmount();
+      loadSubscriptions();
+
 
       setStatus(
         `Monthly subscription submitted!\nPlan: ${plan.toUpperCase()} ($${minAmount} USDT/month)\nSent: ${sentAmount} USDT (TRC20)\nTxID: ${txHash}\nStatus: pending_verification`
