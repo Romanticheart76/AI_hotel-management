@@ -3,98 +3,124 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Payment &amp; Admin Subscription | AI Hotel</title>
+  <title>Payment &amp; Admin | AI Hotel</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; }
     body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       margin: 0;
-      padding: 16px;
-      background: #0f172a;
-      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #eef2f7;
+      color: #0f172a;
       line-height: 1.5;
     }
-    .wrap {
-      max-width: 720px;
+    .site-header {
+      background: linear-gradient(135deg, #091e5a 0%, #12338c 100%);
+      color: #ffffff;
+      padding: 14px 16px;
+      box-shadow: 0 4px 14px rgba(9, 30, 90, 0.22);
+    }
+    .header-inner {
+      max-width: 920px;
       margin: 0 auto;
     }
-    .top-nav {
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 800;
+      color: #ffffff;
+      text-decoration: none;
+      letter-spacing: 0.2px;
+    }
+    .logout-btn {
+      background: #f5b921;
+      color: #0f172a;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 16px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .nav-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 14px 18px;
       align-items: center;
-      margin-bottom: 16px;
-      padding: 10px;
-      background: #111827;
-      border: 1px solid #263248;
-      border-radius: 12px;
     }
-    .nav-link {
-      display: inline-block;
-      padding: 8px 12px;
-      border-radius: 8px;
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #f8fafc;
+    .nav-item {
+      color: #e2e8f0;
       text-decoration: none;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
+      padding-bottom: 4px;
+      border-bottom: 2px solid transparent;
     }
-    .nav-link.gold {
-      background: #e8b84a;
-      border-color: #e8b84a;
-      color: #0f172a;
+    .nav-item.active {
+      color: #ffffff;
+      border-bottom-color: #f5b921;
+    }
+    .page-wrap {
+      max-width: 720px;
+      margin: 18px auto;
+      padding: 0 14px 28px;
     }
     .card {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 14px;
-      padding: 18px;
+      background: #ffffff;
+      border: 1px solid #dbe3ef;
+      border-radius: 16px;
+      padding: 20px;
       margin-bottom: 16px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
     }
     h2, h3 {
       margin-top: 0;
-      margin-bottom: 10px;
-      color: #f8fafc;
+      margin-bottom: 8px;
+      color: #0f172a;
     }
     .muted {
-      color: #94a3b8;
+      color: #475569;
       font-size: 13px;
       margin: 6px 0;
     }
-    .plan-list {
+    .plan-stack {
       display: grid;
       gap: 10px;
       margin: 14px 0;
     }
-    .plan-item {
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 10px;
+    .plan-card {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #12338c;
+      border-radius: 12px;
       padding: 12px 14px;
       font-size: 14px;
-      color: #e2e8f0;
+      color: #1e293b;
     }
-    .plan-item strong {
-      color: #fde68a;
+    .plan-card strong {
+      color: #091e5a;
     }
-    .wallet-box {
-      background: #090f1d;
-      border: 1px solid #334155;
+    .wallet-panel {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
       border-radius: 12px;
       padding: 14px;
       margin: 14px 0;
     }
-    .wallet-addr {
+    .wallet-code {
       display: block;
-      margin-top: 6px;
-      margin-bottom: 12px;
-      color: #f8fafc;
+      margin: 6px 0 12px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 14px;
+      font-weight: 700;
+      color: #091e5a;
       word-break: break-all;
     }
     label {
@@ -102,115 +128,130 @@
       margin-top: 14px;
       margin-bottom: 6px;
       font-size: 14px;
-      font-weight: 600;
-      color: #e2e8f0;
+      font-weight: 700;
+      color: #0f172a;
     }
     input, select {
       width: 100%;
       padding: 12px 14px;
       border-radius: 10px;
-      border: 1px solid #475569;
-      background: #0f172a;
-      color: #f8fafc;
+      border: 1px solid #94a3b8;
+      background: #ffffff;
+      color: #0f172a;
       font-size: 15px;
     }
     input:focus, select:focus {
       outline: none;
-      border-color: #e8b84a;
+      border-color: #12338c;
     }
-    button {
+    .primary-btn {
       width: 100%;
       margin-top: 16px;
       padding: 13px 16px;
       border: none;
       border-radius: 10px;
-      background: #e8b84a;
+      background: #f5b921;
       color: #0f172a;
       font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .copy-btn {
+      background: #12338c;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
     }
-    button.copy-btn {
-      width: auto;
-      margin-top: 0;
-      padding: 8px 14px;
-      background: #10b981;
-      color: #052e16;
-      font-size: 13px;
+    .action-btn {
+      background: #12338c;
+      color: #ffffff;
+      border: none;
       border-radius: 8px;
-    }
-    button.secondary-btn {
-      width: auto;
-      margin-top: 0;
       padding: 8px 12px;
-      background: #334155;
-      color: #f8fafc;
       font-size: 13px;
-      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
     }
-    button.approve-btn {
-      width: auto;
-      margin-top: 0;
-      padding: 8px 12px;
-      background: #10b981;
-      color: #052e16;
-      font-size: 13px;
+    .approve-btn {
+      background: #0f766e;
+      color: #ffffff;
+      border: none;
       border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
     }
     .status-box {
       margin-top: 14px;
-      padding: 13px 14px;
+      padding: 12px 14px;
       border-radius: 10px;
-      background: #0b1222;
-      border: 1px solid #334155;
-      color: #e2e8f0;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
       font-size: 14px;
       white-space: pre-line;
     }
-    .sub-record {
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 10px;
-      padding: 12px;
+    .sub-item {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 12px 14px;
       margin-top: 10px;
       font-size: 13px;
     }
-    .sub-actions {
+    .sub-btns {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       margin-top: 10px;
     }
     code.inline {
-      color: #fde68a;
-      font-size: 12px;
+      color: #091e5a;
+      font-weight: 600;
       word-break: break-all;
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <nav class="top-nav" aria-label="Page Navigation">
-      <a class="nav-link" href="index.html">&larr; Home</a>
-      <a class="nav-link" href="dashboard.html">Dashboard</a>
-      <a class="nav-link gold" href="subscription.html">Plans ($29 / $99 / $299)</a>
-      <a class="nav-link" href="api.html">API Keys</a>
-    </nav>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-top">
+        <a class="brand" href="index.html">AI Hotel</a>
+        <button class="logout-btn" type="button" onclick="handleLogout()">Log out</button>
+      </div>
+      <nav class="nav-row" aria-label="Primary Navigation">
+        <a class="nav-item" href="index.html">Home</a>
+        <a class="nav-item" href="hotels.html">Hotels</a>
+        <a class="nav-item" href="dashboard.html">Dashboard</a>
+        <a class="nav-item" href="subscription.html">Subscription</a>
+        <a class="nav-item" href="ai-lab.html">AI Lab</a>
+        <a class="nav-item" href="locations.html">Maps</a>
+        <a class="nav-item" href="api.html">API</a>
+        <a class="nav-item active" href="payment.html">Payment &amp; Admin</a>
+      </nav>
+    </div>
+  </header>
 
-    <div class="card">
-      <h2>Payment &amp; Admin Subscription</h2>
+  <main class="page-wrap">
+    <section class="card">
+      <h2>Payment &amp; Admin</h2>
       <p class="muted" id="authInfo">Checking session...</p>
-      <p class="muted">Target Hotel: AI Hotel Flagship, Lahore (<code class="inline">75bd57a3-cef8-489d-9c22-4d535eddd7c7</code>)</p>
+      <p class="muted">Property: AI Hotel Flagship, Lahore (<code class="inline">75bd57a3-cef8-489d-9c22-4d535eddd7c7</code>)</p>
 
-      <div class="plan-list">
-        <div class="plan-item"><strong>Starter ($29 USDT / month):</strong> Single hotel setup, AI concierge &amp; booking flow, and 1,000 monthly API quota.</div>
-        <div class="plan-item"><strong>Pro ($99 USDT / month):</strong> Growing hotel traffic, priority updates, and 10,000 monthly API quota.</div>
-        <div class="plan-item"><strong>Enterprise ($299 USDT / month):</strong> Multi-property setup, highest monthly API quota, and priority support.</div>
+      <div class="plan-stack">
+        <div class="plan-card"><strong>Starter ($29 USDT / month):</strong> Single hotel setup, AI concierge &amp; booking flow, and 1,000 monthly API quota.</div>
+        <div class="plan-card"><strong>Pro ($99 USDT / month):</strong> Growing hotel traffic, priority updates, and 10,000 monthly API quota.</div>
+        <div class="plan-card"><strong>Enterprise ($299 USDT / month):</strong> Multi-property setup, highest monthly API quota, and priority support.</div>
       </div>
 
-      <div class="wallet-box">
+      <div class="wallet-panel">
         <div class="muted" style="margin-top:0;">TRON Wallet Address (TRC20)</div>
-        <span class="wallet-addr" id="walletAddress">TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs</span>
+        <span class="wallet-code" id="walletAddress">TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs</span>
         <button class="copy-btn" type="button" onclick="copyWallet()">Copy Address</button>
       </div>
 
@@ -228,20 +269,20 @@
         <label for="txHash">Transaction Hash / TxID</label>
         <input id="txHash" type="text" placeholder="Paste TRON transaction ID" required />
 
-        <button id="submitBtn" type="submit">Submit Monthly Payment</button>
+        <button class="primary-btn" id="submitBtn" type="submit">Submit Monthly Payment</button>
       </form>
 
       <div id="paymentStatus" class="status-box">Select a plan, send exact or higher USDT on TRC20, and submit your TxID.</div>
-    </div>
+    </section>
 
-    <div class="card">
+    <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
         <h3 style="margin:0;">Subscription &amp; TxID Verification Queue</h3>
-        <button class="secondary-btn" type="button" onclick="loadSubscriptions()">Refresh List</button>
+        <button class="action-btn" type="button" onclick="loadSubscriptions()">Refresh List</button>
       </div>
       <div id="subscriptionsList" class="muted">Loading subscription records...</div>
-    </div>
-  </div>
+    </section>
+  </main>
 
   <script>
     const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
@@ -287,6 +328,11 @@
       } catch (_) {
         setStatus(`Copy wallet manually: ${TRC20_WALLET}`);
       }
+    }
+
+    async function handleLogout() {
+      await sb.auth.signOut().catch(() => {});
+      window.location.href = "login.html";
     }
 
     async function initPage() {
@@ -377,13 +423,13 @@
       }
 
       container.innerHTML = data.map((row) => `
-        <div class="sub-record">
+        <div class="sub-item">
           <div><strong>Plan:</strong> ${(row.plan || "").toUpperCase()} ($${row.monthly_price_usd || ""} / mo) | <strong>Status:</strong> ${row.status || "pending_verification"}</div>
           <div><strong>Sent:</strong> ${row.sent_amount_usdt || ""} USDT (${row.network || "TRC20"})</div>
           <div><strong>TxID:</strong> <code class="inline">${row.tx_hash || ""}</code></div>
-          <div class="sub-actions">
+          <div class="sub-btns">
             <button class="approve-btn" type="button" onclick="updateSubStatus('${row.id}', 'active', '${row.api_key_id || ""}')">Mark Active</button>
-            <button class="secondary-btn" type="button" onclick="updateSubStatus('${row.id}', 'rejected', '${row.api_key_id || ""}')">Reject</button>
+            <button class="action-btn" type="button" onclick="updateSubStatus('${row.id}', 'rejected', '${row.api_key_id || ""}')">Reject</button>
           </div>
         </div>
       `).join("");
