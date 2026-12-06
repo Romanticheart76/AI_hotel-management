@@ -85,8 +85,8 @@ if ($('#chat')) {
     ? rawReply
     : JSON.stringify(rawReply);
   const shouldSaveBooking =
-    /\b(confirm|confirmed|txid|hash|paid|payment)\b/i.test(q) &&
-    !/provide your booking reference number/i.test(replyStr);
+  /\b(confirm|confirmed|txid|hash|paid|payment)\b/i.test(q);
+
 
   if (shouldSaveBooking) {
     const guestMatch = q.match(/guest\s*name\s*:\s*([^\r\n]+)/i);
