@@ -1,14 +1,37 @@
-const SUPABASE_URL =
-  window.SUPABASE_URL ||
-  window.supabaseUrl ||
-  'https://YOUR-PROJECT.supabase.co';
-const SUPABASE_KEY =
-  window.SUPABASE_KEY ||
-  window.supabaseKey ||
-  window.SUPABASE_ANON_KEY ||
-  'YOUR-SUPABASE-ANON-KEY';
-const EDGE_FUNCTION_URL =
-  window.EDGE_FUNCTION_URL || `${SUPABASE_URL}/functions/v1/booking-chat`;
+function detectSupabaseConfig() {
+  const win = window;
+  const url =
+    win.SUPABASE_URL ||
+    win.supabaseUrl ||
+    win.VITE_SUPABASE_URL ||
+    win.NEXT_PUBLIC_SUPABASE_URL ||
+    document.querySelector('meta[name="supabase-url"]')?.content ||
+    '';
+
+  const key =
+    win.SUPABASE_KEY ||
+    win.supabaseKey ||
+    win.SUPABASE_ANON_KEY ||
+    win.supabaseAnonKey ||
+    win.VITE_SUPABASE_ANON_KEY ||
+    win.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    document.querySelector('meta[name="supabase-key"]')?.content ||
+    '';
+
+  const fnUrl =
+    win.EDGE_FUNCTION_URL ||
+    win.edgeFunctionUrl ||
+    (url ? `${String(url).replace(/\/+$/, '')}/functions/v1/booking-chat` : '');
+
+  return {
+    url: String(url || '').replace(/\/+$/, ''),
+    key: String(key || '').trim(),
+    fnUrl: String(fnUrl || '').trim()
+  };
+}
+
+const { url: SUPABASE_URL, key: SUPABASE_KEY, fnUrl: EDGE_FUNCTION_URL } =
+  detectSupabaseConfig();
 const TARGET_HOTEL_ID = '75bd57a3-cef8-489d-9c22-4d535eddd7c7';
 
 const ROOM_RATES = {
@@ -178,6 +201,13 @@ function buildStatefulPrompt(userQuery) {
 }
 
 async function saveBookingToSupabase(bookingPayload, thinkingMsg) {
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    if (thinkingMsg) {
+      thinkingMsg.textContent += '\n[Config Error: Missing SUPABASE_URL or SUPABASE_KEY]';
+    }
+    return null;
+  }
+
   try {
     const response = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, {
       method: 'POST',
@@ -211,25 +241,36 @@ async function saveBookingToSupabase(bookingPayload, thinkingMsg) {
   }
 }
 
-function findChatContainer(inputEl) {
-  if (!inputEl) return null;
-  let parent = inputEl.parentElement;
-  for (let i = 0; i < 4 && parent; i++) {
-    const candidate = parent.querySelector(
-      '[id*="messages"], [id*="chat"], [class*="messages"], [class*="chat-box"], [class*="chat-log"]'
-    );
-    if (candidate && candidate !== parent) return candidate;
-    parent = parent.parentElement;
+function getOrCreateMessageList(inputEl, sendBtn) {
+  const existing =
+    document.querySelector('#chat-messages, #messages, .chat-messages, .messages') || null;
+  if (existing) return existing;
+
+  const anchor = inputEl.closest('form') || sendBtn || inputEl;
+  const parent = anchor.parentElement || document.body;
+  let log = parent.querySelector('[data-ai-chat-log="1"]');
+  if (!log) {
+    log = document.createElement('div');
+    log.dataset.aiChatLog = '1';
+    log.style.width = '100%';
+    log.style.maxHeight = '320px';
+    log.style.overflowY = 'auto';
+    log.style.marginBottom = '10px';
+    parent.insertBefore(log, anchor);
   }
-  return inputEl.parentElement;
+  return log;
 }
 
 function appendChatBubble(container, text, isUser = false) {
   if (!container) return null;
   const bubble = document.createElement('div');
+  bubble.style.display = 'block';
+  bubble.style.width = '100%';
+  bubble.style.boxSizing = 'border-box';
   bubble.style.whiteSpace = 'pre-line';
-  bubble.style.margin = '8px 0';
-  bubble.style.padding = '10px 14px';
+  bubble.style.wordBreak = 'break-word';
+  bubble.style.margin = '6px 0';
+  bubble.style.padding = '10px 12px';
   bubble.style.borderRadius = '10px';
   bubble.style.background = isUser ? '#1d4ed8' : '#e5e7eb';
   bubble.style.color = isUser ? '#ffffff' : '#111827';
@@ -251,6 +292,21 @@ async function handleUserChatMessage(userQuery, thinkingMsg, externalHistory = n
       : conversationState.history;
 
   conversationState.history.push({ role: 'user', content: q });
+
+  const shouldSaveBooking =
+    /\b(confirm|confirmed|txid|hash|paid|payment)\b/i.test(q);
+
+  if (!EDGE_FUNCTION_URL || !SUPABASE_KEY) {
+    if (thinkingMsg) {
+      thinkingMsg.textContent =
+        '[Config Error: Missing EDGE_FUNCTION_URL or SUPABASE_KEY]';
+    }
+    if (shouldSaveBooking) {
+      const bookingPayload = updateBookingDraftFromText(q);
+      await saveBookingToSupabase(bookingPayload, thinkingMsg);
+    }
+    return;
+  }
 
   try {
     const aiResponse = await fetch(EDGE_FUNCTION_URL, {
@@ -290,9 +346,6 @@ async function handleUserChatMessage(userQuery, thinkingMsg, externalHistory = n
       thinkingMsg.textContent = `[AI Error ${aiResponse.status}]`;
     }
 
-    const shouldSaveBooking =
-      /\b(confirm|confirmed|txid|hash|paid|payment)\b/i.test(q);
-
     if (shouldSaveBooking) {
       const bookingPayload = updateBookingDraftFromText(`${q}\n${replyStr}`);
       const saved = await saveBookingToSupabase(bookingPayload, thinkingMsg);
@@ -306,6 +359,10 @@ async function handleUserChatMessage(userQuery, thinkingMsg, externalHistory = n
         '[Fetch Error: ' +
         (err && err.message ? err.message : String(err)) +
         ']';
+    }
+    if (shouldSaveBooking) {
+      const bookingPayload = updateBookingDraftFromText(q);
+      await saveBookingToSupabase(bookingPayload, thinkingMsg);
     }
   }
 }
@@ -324,7 +381,7 @@ function bindLiveChatUI() {
     ) ||
     null;
 
-  const chatBox = findChatContainer(inputEl);
+  const chatBox = getOrCreateMessageList(inputEl, sendBtn);
 
   const triggerSend = async (e) => {
     if (e) e.preventDefault();
