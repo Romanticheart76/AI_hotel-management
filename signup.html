@@ -116,7 +116,7 @@
 
     <div id="otpBox" class="hidden">
       <p class="msg" style="margin-top: 16px;">
-        Email se 6-digit code copy karke neeche 6 boxes mein paste karein (Inbox aur Spam check karein).
+        Email se 6-digit code copy karke neeche 6 boxes mein paste karein (Inbox aur Spam dono check karein).
       </p>
 
       <label>6-Digit Verification Code</label>
@@ -145,7 +145,7 @@
 
   <script>
     const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4Mzg1NTQsImV4cCI6MjExMDQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYA08wya0v1oSv9gGoA";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let pendingEmail = "";
@@ -217,12 +217,11 @@
       btn.disabled = true;
       setStatus("Sending 6-digit verification code...");
 
-      const { data, error } = await sb.auth.signUp({
+      const { error } = await sb.auth.signUp({
         email,
         password,
         options: {
-          data: { full_name: fullName },
-          emailRedirectTo: "https://hotel-ai-qamar.vercel.app/dashboard.html"
+          data: { full_name: fullName }
         }
       });
 
@@ -236,16 +235,7 @@
       pendingEmail = email;
       pendingFullName = fullName;
       showOtpBox();
-
-      if (data && data.session) {
-        setStatus("Account created and signed in. Redirecting to dashboard...");
-        window.location.href = "dashboard.html";
-        return;
-      }
-
-      setStatus(
-        `Request bhej di gayi hai (${email}). 6-digit code ke liye email Inbox aur Spam check karein; agar code na aaye to status/error yahan dekhein.`
-      );
+      setStatus(`6-digit code ${email} par bhej diya gaya hai. Email se copy karke upar 6 boxes mein paste karein.`);
     });
 
     async function verifyEmailOtp() {
@@ -268,7 +258,7 @@
       const { data, error } = await sb.auth.verifyOtp({
         email: pendingEmail,
         token,
-        type: "email"
+        type: "signup"
       });
 
       verifyBtn.disabled = false;
@@ -300,10 +290,7 @@
 
       const { error } = await sb.auth.resend({
         type: "signup",
-        email: pendingEmail,
-        options: {
-          emailRedirectTo: "https://hotel-ai-qamar.vercel.app/dashboard.html"
-        }
+        email: pendingEmail
       });
 
       resendBtn.disabled = false;
