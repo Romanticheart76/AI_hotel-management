@@ -104,8 +104,8 @@ if ($('#chat')) {
         hotel_id: '75bd57a3-cef8-489d-9c22-4d535eddd7c7',
         guest_name: guestName,
         room_type: 'Standard Room',
-        check_in: '2026-12-10',
-        check_out: '2026-12-12',
+              check_in: '2026-12-10',
+
         nights: 2,
         total_price: 160,
         status: 'confirmed'
