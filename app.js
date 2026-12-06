@@ -79,6 +79,40 @@ if ($('#chat')) {
   : (data.reply ?? data.response ?? data.message ?? data.output ?? data.text ?? 'No reply received.');
 thinkingMsg.textContent = typeof rawReply === 'string' ? rawReply : JSON.stringify(rawReply);
 const replyStr = typeof rawReply === 'string' ? rawReply : JSON.stringify(rawReply);
+const shouldSaveBooking =
+  /\b(confirm|confirmed|txid|hash|paid|payment)\b/i.test(q) &&
+  !/provide your booking reference number/i.test(replyStr);
+
+if (shouldSaveBooking) {
+  const guestMatch = q.match(/guest\s*name\s*:\s*([^\n]+)/i);
+  const guestName = guestMatch ? guestMatch[1].trim() : 'Qamar Zaman';
+
+  const bkRes = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'apikey': SUPABASE_KEY,
+      'Authorization': `Bearer ${SUPABASE_KEY}`,
+      'Prefer': 'return=representation'
+    },
+    body: JSON.stringify([{
+      hotel_id: '75bd57a3-cef8-489d-9c22-4d535eddd7c7',
+      guest_name: guestName,
+      room_type: 'Standard Room',
+      check_in: '2026-12-10',
+      check_out: '2026-12-12',
+      nights: 2,
+      total_price: 160,
+      status: 'confirmed'
+    }])
+  });
+
+  if (bkRes.ok && typeof loadBookings === 'function') {
+    await loadBookings();
+  }
+}
+
+
 const inputEl = document.querySelector('input[type="text"], textarea');
 const typedVal = inputEl ? String(inputEl.value || '') : '';
 const shouldSaveBooking =
