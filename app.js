@@ -36,13 +36,26 @@ function isValidTronTxid(txid) {
   return /^[A-Fa-f0-9]{64}$/.test(String(txid || '').trim());
 }
 
+function extractTxidFromText(text) {
+  const clean = String(text || '').replace(/\s+/g, '');
+  const compactMatch = clean.match(/([A-Fa-f0-9]{64})/);
+  if (compactMatch) return compactMatch[1];
+
+  const spacedMatch = String(text || '').match(
+    /([A-Fa-f0-9]{16,}(?:\s+[A-Fa-f0-9]{16,}){1,3})/
+  );
+  if (spacedMatch) {
+    const joined = spacedMatch[1].replace(/\s+/g, '');
+    if (isValidTronTxid(joined)) return joined;
+  }
+  return '';
+}
+
 function getCardKey(cardEl) {
   if (!cardEl) return '';
   const txt = cardEl.textContent || '';
   const planMatch = txt.match(/Plan:\s*([^\n|]+)/i);
-  const hash64Match = txt.match(/\b([A-Fa-f0-9]{64})\b/);
-  const anyTxMatch = txt.match(/TxID:\s*\n?\s*([A-Za-z0-9]+)/i);
-  const txPart = (hash64Match?.[1] || anyTxMatch?.[1] || '').trim();
+  const txPart = extractTxidFromText(txt);
   return `${(planMatch?.[1] || '').trim()}::${txPart}`;
 }
 
@@ -65,16 +78,29 @@ function applyStatusToCard(cardEl, nextStatus) {
   }
 }
 
+function findQueueCardFromButton(btn) {
+  let curr = btn.parentElement;
+  for (let i = 0; i < 4 && curr; i++) {
+    const t = curr.textContent || '';
+    if (/Plan:\s*/i.test(t) && /Status:\s*/i.test(t) && /TxID:/i.test(t)) {
+      return curr;
+    }
+    curr = curr.parentElement;
+  }
+  return (
+    btn.closest('[class*="card"], [class*="item"], [class*="queue"]') ||
+    btn.parentElement?.parentElement ||
+    btn.parentElement
+  );
+}
+
 function autoVerifyQueueCards() {
   const markBtns = Array.from(document.querySelectorAll('button')).filter(
     (b) => (b.textContent || '').trim().toLowerCase() === 'mark active'
   );
 
   for (const btn of markBtns) {
-    const card =
-      btn.closest('[class*="card"], [class*="item"], [class*="queue"]') ||
-      btn.parentElement?.parentElement ||
-      btn.parentElement;
+    const card = findQueueCardFromButton(btn);
     if (!card) continue;
 
     const key = getCardKey(card);
@@ -84,14 +110,14 @@ function autoVerifyQueueCards() {
     }
 
     const txt = card.textContent || '';
-    const hash64Match = txt.match(/\b([A-Fa-f0-9]{64})\b/);
-    if (hash64Match && isValidTronTxid(hash64Match[1])) {
+    const txid = extractTxidFromText(txt);
+    if (txid && isValidTronTxid(txid)) {
       applyStatusToCard(card, 'active');
       if (key && !autoCheckedKeys.has(key)) {
         autoCheckedKeys.add(key);
         updateSubscriptionStatusInDB(card, 'active');
       }
-    } else if (/TxID:/i.test(txt)) {
+    } else if (/TxID:/i.test(txt) && /Status:\s*pending_verification/i.test(txt)) {
       applyStatusToCard(card, 'rejected');
     }
   }
@@ -433,8 +459,7 @@ async function updateSubscriptionStatusInDB(cardOrTxid, nextStatus) {
     txid = cardOrTxid.trim();
   } else if (cardOrTxid && cardOrTxid.nodeType === 1) {
     const rawText = cardOrTxid.textContent || '';
-    const hashMatch = rawText.match(/\b([A-Fa-f0-9]{64})\b/);
-    txid = hashMatch ? hashMatch[1] : '';
+    txid = extractTxidFromText(rawText);
     const planMatch = rawText.match(/Plan:\s*([^\n|]+)/i);
     planText = planMatch ? planMatch[1].trim() : '';
     applyStatusToCard(cardOrTxid, nextStatus);
@@ -490,10 +515,7 @@ function bindSubscriptionVerificationControls() {
         async (e) => {
           e.preventDefault();
           const nextStatus = label === 'mark active' ? 'active' : 'rejected';
-          const card =
-            btn.closest('[class*="card"], [class*="item"], [class*="queue"]') ||
-            btn.parentElement?.parentElement ||
-            btn.parentElement;
+          const card = findQueueCardFromButton(btn);
           applyStatusToCard(card, nextStatus);
           setTimeout(() => applyStatusToCard(card, nextStatus), 120);
           await updateSubscriptionStatusInDB(card, nextStatus);
@@ -538,6 +560,18 @@ function bindSubscriptionVerificationControls() {
     txidInput.addEventListener('input', validateInput);
     txidInput.addEventListener('blur', validateInput);
   }
+}
+
+function watchQueueMutations() {
+  if (!document.body || document.body.dataset.boundSubObserver) return;
+  document.body.dataset.boundSubObserver = '1';
+
+  const observer = new MutationObserver(() => {
+    autoVerifyQueueCards();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+
+  setInterval(autoVerifyQueueCards, 1200);
 }
 
 function bindLiveChatUI() {
@@ -587,6 +621,7 @@ function bindLiveChatUI() {
 function initAllControls() {
   bindLiveChatUI();
   bindSubscriptionVerificationControls();
+  watchQueueMutations();
 }
 
 function resetBookingConversation() {
@@ -611,8 +646,4 @@ if (document.readyState === 'loading') {
 
 window.handleUserChatMessage = handleUserChatMessage;
 window.saveBookingToSupabase = saveBookingToSupabase;
-window.updateSubscriptionStatusInDB = updateSubscriptionStatusInDB;
-window.autoVerifyQueueCards = autoVerifyQueueCards;
-window.isValidTronTxid = isValidTronTxid;
-window.resetBookingConversation = resetBookingConversation;
-window.conversationState = conversationState;
+window.updateSubsc
