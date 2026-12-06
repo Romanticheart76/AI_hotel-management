@@ -30,6 +30,7 @@ const conversationState = {
 };
 
 const subscriptionOverrides = new Map();
+const autoCheckedKeys = new Set();
 
 function isValidTronTxid(txid) {
   return /^[A-Fa-f0-9]{64}$/.test(String(txid || '').trim());
@@ -39,8 +40,10 @@ function getCardKey(cardEl) {
   if (!cardEl) return '';
   const txt = cardEl.textContent || '';
   const planMatch = txt.match(/Plan:\s*([^\n|]+)/i);
-  const txMatch = txt.match(/\b([A-Fa-f0-9]{64})\b/);
-  return `${(planMatch?.[1] || '').trim()}::${(txMatch?.[1] || '').trim()}`;
+  const hash64Match = txt.match(/\b([A-Fa-f0-9]{64})\b/);
+  const anyTxMatch = txt.match(/TxID:\s*\n?\s*([A-Za-z0-9]+)/i);
+  const txPart = (hash64Match?.[1] || anyTxMatch?.[1] || '').trim();
+  return `${(planMatch?.[1] || '').trim()}::${txPart}`;
 }
 
 function applyStatusToCard(cardEl, nextStatus) {
@@ -62,27 +65,34 @@ function applyStatusToCard(cardEl, nextStatus) {
   }
 }
 
-function reapplySubscriptionOverrides() {
+function autoVerifyQueueCards() {
   const markBtns = Array.from(document.querySelectorAll('button')).filter(
     (b) => (b.textContent || '').trim().toLowerCase() === 'mark active'
   );
+
   for (const btn of markBtns) {
     const card =
       btn.closest('[class*="card"], [class*="item"], [class*="queue"]') ||
       btn.parentElement?.parentElement ||
       btn.parentElement;
     if (!card) continue;
+
     const key = getCardKey(card);
-    const forced = subscriptionOverrides.get(key);
-    if (forced) {
-      applyStatusToCard(card, forced);
-    } else if (
-      /\b409107ef63ddef853ee3b2509aab0f0029778d039dd2da6222674450bff9a7df\b/i.test(
-        card.textContent || ''
-      ) &&
-      /Status:\s*rejected/i.test(card.textContent || '')
-    ) {
-      applyStatusToCard(card, 'pending_verification');
+    if (subscriptionOverrides.has(key)) {
+      applyStatusToCard(card, subscriptionOverrides.get(key));
+      continue;
+    }
+
+    const txt = card.textContent || '';
+    const hash64Match = txt.match(/\b([A-Fa-f0-9]{64})\b/);
+    if (hash64Match && isValidTronTxid(hash64Match[1])) {
+      applyStatusToCard(card, 'active');
+      if (key && !autoCheckedKeys.has(key)) {
+        autoCheckedKeys.add(key);
+        updateSubscriptionStatusInDB(card, 'active');
+      }
+    } else if (/TxID:/i.test(txt)) {
+      applyStatusToCard(card, 'rejected');
     }
   }
 }
@@ -466,7 +476,7 @@ async function updateSubscriptionStatusInDB(cardOrTxid, nextStatus) {
 }
 
 function bindSubscriptionVerificationControls() {
-  reapplySubscriptionOverrides();
+  autoVerifyQueueCards();
 
   const buttons = Array.from(document.querySelectorAll('button'));
   for (const btn of buttons) {
@@ -496,7 +506,12 @@ function bindSubscriptionVerificationControls() {
         if (typeof loadSubscriptions === 'function') {
           await loadSubscriptions();
         }
-        setTimeout(reapplySubscriptionOverrides, 150);
+        setTimeout(autoVerifyQueueCards, 150);
+      });
+    } else if (/submit monthly payment/i.test(label)) {
+      btn.dataset.boundSubControl = '1';
+      btn.addEventListener('click', () => {
+        setTimeout(autoVerifyQueueCards, 300);
       });
     }
   }
@@ -597,6 +612,7 @@ if (document.readyState === 'loading') {
 window.handleUserChatMessage = handleUserChatMessage;
 window.saveBookingToSupabase = saveBookingToSupabase;
 window.updateSubscriptionStatusInDB = updateSubscriptionStatusInDB;
+window.autoVerifyQueueCards = autoVerifyQueueCards;
 window.isValidTronTxid = isValidTronTxid;
 window.resetBookingConversation = resetBookingConversation;
 window.conversationState = conversationState;
