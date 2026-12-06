@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI Lab | AI Hotel</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header>
@@ -28,12 +28,18 @@
     </section>
 
     <div class="chat">
-      <div id="log" aria-live="polite">
+      <div id="chatMessages" aria-live="polite">
         <p>Hello! How can I help you today?</p>
       </div>
-      <form id="chat">
-        <input id="msg" placeholder="Ask about rooms, rates, or check-in..." aria-label="Message" required>
-        <button class="btn">Send</button>
+      <form id="chatForm">
+        <input
+          id="chatInput"
+          type="text"
+          placeholder="Ask about rooms, rates, or check-in..."
+          aria-label="Message"
+          required
+        />
+        <button id="sendChatBtn" type="submit" class="btn">Send</button>
       </form>
     </div>
   </main>
