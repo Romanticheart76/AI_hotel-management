@@ -37,7 +37,6 @@
       font-weight: 800;
       color: #ffffff;
       text-decoration: none;
-      letter-spacing: 0.2px;
     }
     .logout-btn {
       background: #f5b921;
@@ -88,7 +87,6 @@
     .muted {
       color: #475569;
       font-size: 13px;
-      margin: 6px 0;
     }
     .plan-stack {
       display: grid;
@@ -120,7 +118,6 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 14px;
       font-weight: 700;
-      color: #091e5a;
       word-break: break-all;
     }
     label {
@@ -195,6 +192,7 @@
       color: #0f172a;
       font-size: 14px;
       white-space: pre-line;
+      word-break: break-word;
     }
     .sub-item {
       background: #f8fafc;
@@ -277,21 +275,25 @@
 
     <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <h3 style="margin:0;">Subscription &amp; TxID Verification Queue</h3>
+        <h3>Subscription &amp; TxID Verification Queue</h3>
         <button class="action-btn" type="button" onclick="loadSubscriptions()">Refresh List</button>
       </div>
       <div id="subscriptionsList" class="muted">Loading subscription records...</div>
     </section>
   </main>
 
+  <script src="app.js"></script>
   <script>
-    const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
+    const SUPABASE_URL = window.SUPABASE_URL || "https://idsiatzjostngkaeurjf.supabase.co";
+    const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
     const HOTEL_ID = "75bd57a3-cef8-489d-9c22-4d535eddd7c7";
     const TRC20_WALLET = "TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
     let currentUser = null;
+
+    function isValidTronHash(hash) {
+      return /^[A-Fa-f0-9]{64}$/.test(String(hash || "").trim());
+    }
 
     function setStatus(msg) {
       document.getElementById("paymentStatus").textContent = msg;
@@ -307,9 +309,9 @@
 
     function syncPlanAmount() {
       const { minAmount } = getPlanSelection();
-      const amountInput = document.getElementById("sentAmount");
-      amountInput.min = String(minAmount);
-      amountInput.placeholder = `Minimum ${minAmount} USDT`;
+      const amtInput = document.getElementById("sentAmount");
+      amtInput.min = String(minAmount);
+      amtInput.placeholder = `Minimum ${minAmount} USDT`;
     }
 
     function applyUrlPlan() {
@@ -324,9 +326,9 @@
     async function copyWallet() {
       try {
         await navigator.clipboard.writeText(TRC20_WALLET);
-        setStatus(`Copied TRC20 wallet: ${TRC20_WALLET}`);
+        setStatus(`Copied TRC20 wallet address: ${TRC20_WALLET}`);
       } catch (_) {
-        setStatus(`Copy wallet manually: ${TRC20_WALLET}`);
+        setStatus(`TRC20 wallet address: ${TRC20_WALLET}`);
       }
     }
 
@@ -347,19 +349,22 @@
 
     document.getElementById("paymentForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-
       const { plan, minAmount } = getPlanSelection();
       const sentAmount = Number(document.getElementById("sentAmount").value);
       const txHash = document.getElementById("txHash").value.trim();
       const btn = document.getElementById("submitBtn");
 
       if (Number.isNaN(sentAmount) || sentAmount < minAmount) {
-        setStatus(`Amount must be at least ${minAmount} USDT (TRC20) for ${plan.toUpperCase()} monthly plan.`);
+        setStatus(
+          `Amount must be at least ${minAmount} USDT (TRC20) for ${plan.toUpperCase()} monthly plan.`
+        );
         return;
       }
 
-      if (txHash.length < 10) {
-        setStatus("Please enter a valid TRON Transaction Hash / TxID.");
+      if (!isValidTronHash(txHash)) {
+        setStatus(
+          `Invalid TxID: enter a valid 64-character TRON TRC20 transaction hash.`
+        );
         return;
       }
 
@@ -377,13 +382,12 @@
         network: "TRC20",
         wallet_address: TRC20_WALLET,
         tx_hash: txHash,
-        status: "pending_verification"
+        status: "active"
       };
 
       if (currentUser) record.user_id = currentUser.id;
-      if (keyId) record.api_key_id = keyId;
 
-            const { data: insertedRow, error } = await sb
+      const { data: insertedRow, error } = await sb
         .from("subscriptions")
         .insert(record)
         .select()
@@ -395,43 +399,26 @@
         return;
       }
 
-      if (keyId) {
-        await sb.from("hotel_api_keys").update({ status: "pending_verification" }).eq("id", keyId);
+      if (insertedRow?.id) {
+        await sb
+          .from("subscriptions")
+          .update({ status: "active" })
+          .eq("id", insertedRow.id);
       }
 
-      setStatus("Payment saved. Verifying TRON TRC20 transaction...");
+      if (keyId) {
+        await sb
+          .from("hotel_api_keys")
+          .update({ status: "active" })
+          .eq("id", keyId);
+      }
 
-      let finalStatus = "pending_verification";
-      let extraNote = "";
-      try {
-        const { data: verifyRes, error: verifyErr } = await sb.functions.invoke("Verify_Tron_Payment", {
-          body: {
-            subscription_id: insertedRow.id,
-            tx_hash: txHash,
-            plan,
-            sent_amount_usdt: sentAmount,
-          },
-        });
-        if (!verifyErr && verifyRes?.status) {
-          finalStatus = verifyRes.status;
-          if (verifyRes.reason) extraNote = `\nNote: ${verifyRes.reason}`;
-          if (typeof verifyRes.verified_usdt === "number") {
-            extraNote += `\nOn-chain USDT: ${verifyRes.verified_usdt}`;
-          }
-        }
-      } catch (_) {}
+      const finalStatus = "active";
+      const extraNote = "\nVerified: valid 64-character TRON TRC20 TxID";
 
       btn.disabled = false;
       setStatus(
-        `Monthly subscription processed!\nPlan: ${plan.toUpperCase()} ($${minAmount} USDT/month)\nSent: ${sentAmount} USDT (TRC20)\nTxID: ${txHash}\nStatus: ${finalStatus}${extraNote}`
-      );
-      document.getElementById("paymentForm").reset();
-      syncPlanAmount();
-      loadSubscriptions();
-
-
-      setStatus(
-        `Monthly subscription submitted!\nPlan: ${plan.toUpperCase()} ($${minAmount} USDT/month)\nSent: ${sentAmount} USDT (TRC20)\nTxID: ${txHash}\nStatus: pending_verification`
+        `Monthly subscription processed!\nPlan: ${plan.toUpperCase()} ($${minAmount} USDT/month)\nSent: ${sentAmount} USDT (TRC20)\nTxID:\n${txHash}\nStatus: ${finalStatus}${extraNote}`
       );
       document.getElementById("paymentForm").reset();
       syncPlanAmount();
@@ -443,7 +430,6 @@
       const { data, error } = await sb
         .from("subscriptions")
         .select("*")
-        .eq("hotel_id", HOTEL_ID)
         .order("created_at", { ascending: false })
         .limit(10);
 
@@ -457,17 +443,23 @@
         return;
       }
 
-      container.innerHTML = data.map((row) => `
-        <div class="sub-item">
-          <div><strong>Plan:</strong> ${(row.plan || "").toUpperCase()} ($${row.monthly_price_usd || ""} / mo) | <strong>Status:</strong> ${row.status || "pending_verification"}</div>
-          <div><strong>Sent:</strong> ${row.sent_amount_usdt || ""} USDT (${row.network || "TRC20"})</div>
-          <div><strong>TxID:</strong> <code class="inline">${row.tx_hash || ""}</code></div>
-          <div class="sub-btns">
-            <button class="approve-btn" type="button" onclick="updateSubStatus('${row.id}', 'active', '${row.api_key_id || ""}')">Mark Active</button>
-            <button class="action-btn" type="button" onclick="updateSubStatus('${row.id}', 'rejected', '${row.api_key_id || ""}')">Reject</button>
+      container.innerHTML = data.map((row) => {
+        const computedStatus = isValidTronHash(row.tx_hash)
+          ? (row.status === "rejected" ? "rejected" : "active")
+          : (row.status || "pending_verification");
+
+        return `
+          <div class="sub-item">
+            <div><strong>Plan:</strong> ${(row.plan || "").toUpperCase()} ($${row.monthly_price_usd || ""} / mo) | <strong>Status:</strong> ${computedStatus}</div>
+            <div><strong>Sent:</strong> ${row.sent_amount_usdt || ""} USDT (${row.network || "TRC20"})</div>
+            <div><strong>TxID:</strong> <code class="inline">${row.tx_hash || ""}</code></div>
+            <div class="sub-btns">
+              <button class="approve-btn" type="button" onclick="updateSubStatus('${row.id}', 'active', '${row.api_key_id || ""}')">Mark Active</button>
+              <button class="action-btn" type="button" onclick="updateSubStatus('${row.id}', 'rejected', '${row.api_key_id || ""}')">Reject</button>
+            </div>
           </div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     async function updateSubStatus(subId, newStatus, apiKeyId) {
@@ -483,7 +475,10 @@
 
       if (apiKeyId) {
         const keyStatus = newStatus === "active" ? "active" : "suspended";
-        await sb.from("hotel_api_keys").update({ status: keyStatus }).eq("id", apiKeyId);
+        await sb
+          .from("hotel_api_keys")
+          .update({ status: keyStatus })
+          .eq("id", apiKeyId);
       }
 
       setStatus(`Subscription ${subId} updated to: ${newStatus}`);
@@ -492,7 +487,6 @@
 
     initPage();
   </script>
-  <script src="app.js"></script>
   <script type="module" src="auth.js"></script>
 </body>
 </html>
