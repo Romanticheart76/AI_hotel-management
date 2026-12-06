@@ -51,12 +51,17 @@ function extractTxidFromText(text) {
   return '';
 }
 
+function extractPlanName(text) {
+  const m = String(text || '').match(/Plan:\s*([A-Z0-9_-]+)/i);
+  return m ? m[1].trim().toUpperCase() : '';
+}
+
 function getCardKey(cardEl) {
   if (!cardEl) return '';
   const txt = cardEl.textContent || '';
-  const planMatch = txt.match(/Plan:\s*([^\n|]+)/i);
+  const plan = extractPlanName(txt);
   const txPart = extractTxidFromText(txt);
-  return `${(planMatch?.[1] || '').trim()}::${txPart}`;
+  return `${plan}::${txPart}`;
 }
 
 function applyStatusToCard(cardEl, nextStatus) {
@@ -453,38 +458,38 @@ async function handleUserChatMessage(userQuery, thinkingMsg, externalHistory = n
 
 async function updateSubscriptionStatusInDB(cardOrTxid, nextStatus) {
   let txid = '';
-  let planText = '';
+  let planName = '';
 
   if (typeof cardOrTxid === 'string') {
     txid = cardOrTxid.trim();
   } else if (cardOrTxid && cardOrTxid.nodeType === 1) {
     const rawText = cardOrTxid.textContent || '';
     txid = extractTxidFromText(rawText);
-    const planMatch = rawText.match(/Plan:\s*([^\n|]+)/i);
-    planText = planMatch ? planMatch[1].trim() : '';
+    planName = extractPlanName(rawText);
     applyStatusToCard(cardOrTxid, nextStatus);
   }
 
   const tablesToTry = ['subscriptions', 'subscription_payments', 'monthly_payments'];
   for (const tbl of tablesToTry) {
     try {
-      const filter = txid
-        ? `txid=eq.${encodeURIComponent(txid)}`
-        : planText
-          ? `plan=ilike.*${encodeURIComponent(planText)}*`
-          : '';
-      if (!filter) continue;
+      const filters = [];
+      if (txid) filters.push(`txid=eq.${encodeURIComponent(txid)}`);
+      if (planName) filters.push(`plan=ilike.*${encodeURIComponent(planName)}*`);
+      if (filters.length === 0) continue;
 
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/${tbl}?${filter}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          Prefer: 'return=representation'
-        },
-        body: JSON.stringify({ status: nextStatus })
-      });
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/${tbl}?${filters.join('&')}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`,
+            Prefer: 'return=representation'
+          },
+          body: JSON.stringify({ status: nextStatus })
+        }
+      );
 
       if (res.ok) {
         const rows = await res.json().catch(() => []);
@@ -644,6 +649,4 @@ if (document.readyState === 'loading') {
   initAllControls();
 }
 
-window.handleUserChatMessage = handleUserChatMessage;
-window.saveBookingToSupabase = saveBookingToSupabase;
-window.updateSubsc
+window.handleUserC
