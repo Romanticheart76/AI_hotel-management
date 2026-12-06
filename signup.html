@@ -145,11 +145,12 @@
 
   <script>
     const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4Mzg1NTQsImV4cCI6MjExMDQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYA08wya0v1oSv9gGoA";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let pendingEmail = "";
     let pendingFullName = "";
+    let pendingPassword = "";
 
     const otpDigits = Array.from(document.querySelectorAll(".otp-digit"));
 
@@ -217,10 +218,10 @@
       btn.disabled = true;
       setStatus("Sending 6-digit verification code...");
 
-      const { error } = await sb.auth.signUp({
+      const { error } = await sb.auth.signInWithOtp({
         email,
-        password,
         options: {
+          shouldCreateUser: true,
           data: { full_name: fullName }
         }
       });
@@ -234,6 +235,7 @@
 
       pendingEmail = email;
       pendingFullName = fullName;
+      pendingPassword = password;
       showOtpBox();
       setStatus(`6-digit code ${email} par bhej diya gaya hai. Email se copy karke upar 6 boxes mein paste karein.`);
     });
@@ -258,7 +260,7 @@
       const { data, error } = await sb.auth.verifyOtp({
         email: pendingEmail,
         token,
-        type: "signup"
+        type: "email"
       });
 
       verifyBtn.disabled = false;
@@ -268,10 +270,13 @@
         return;
       }
 
-      if (pendingFullName && data.user) {
-        await sb.auth.updateUser({
-          data: { full_name: pendingFullName }
-        }).catch(() => {});
+      if (data.user) {
+        const updates = {};
+        if (pendingFullName) updates.data = { full_name: pendingFullName };
+        if (pendingPassword) updates.password = pendingPassword;
+        if (Object.keys(updates).length > 0) {
+          await sb.auth.updateUser(updates).catch(() => {});
+        }
       }
 
       setStatus("Email verified! Redirecting to dashboard...");
@@ -288,9 +293,12 @@
       resendBtn.disabled = true;
       setStatus("Resending 6-digit code...");
 
-      const { error } = await sb.auth.resend({
-        type: "signup",
-        email: pendingEmail
+      const { error } = await sb.auth.signInWithOtp({
+        email: pendingEmail,
+        options: {
+          shouldCreateUser: true,
+          data: { full_name: pendingFullName }
+        }
       });
 
       resendBtn.disabled = false;
