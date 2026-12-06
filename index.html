@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI Hotel - Manage Your Hotel Smarter with AI</title>
+  <link rel="stylesheet" href="style.css" />
   <style>
     * {
       box-sizing: border-box;
@@ -163,7 +164,33 @@
       background: #ffffff;
     }
 
-    .demo-note {
+    .highlights {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+    }
+
+    .info-card {
+      background: #ffffff;
+      padding: 16px 18px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+      border-left: 4px solid #123a9c;
+    }
+
+    .info-card h2 {
+      font-size: 16px;
+      color: #0a1f5c;
+      margin-bottom: 6px;
+    }
+
+    .info-card p {
+      font-size: 14px;
+      color: #334155;
+    }
+
+    .plan-strip {
       margin-top: 16px;
       background: #ffffff;
       padding: 14px 18px;
@@ -178,15 +205,11 @@
       color: #334155;
     }
 
-    .accent-sample {
-      width: 48px;
-      height: 22px;
-      border-radius: 5px;
-      background: #f5b82e;
-      border: 1px solid #cbd5e1;
-      display: inline-block;
-    }.chat-message, .message-bubble, .bot-message { white-space: pre-line; }
-
+    .chat-message,
+    .message-bubble,
+    .bot-message {
+      white-space: pre-line;
+    }
   </style>
 </head>
 <body>
@@ -203,11 +226,10 @@
       <nav>
         <a class="active" href="index.html">Home</a>
         <a href="hotels.html">Hotels</a>
-        
         <a href="dashboard.html">Dashboard</a>
         <a href="subscription.html">Subscription</a>
         <a href="ai-lab.html">AI Lab</a>
-        <a href="maps.html">Maps</a>
+        <a href="locations.html">Maps</a>
         <a href="api.html">API</a>
         <a href="payment.html">Payment &amp; Admin</a>
       </nav>
@@ -217,14 +239,14 @@
   <main class="container">
     <section class="hero">
       <h1>Manage your hotel smarter with AI</h1>
-      <p>Hotel management and booking in one place, for a better guest experience.</p>
+      <p>Automated AI guest chat in multiple languages, live property operations, global map locations, and fast monthly plans in one place.</p>
       <div class="hero-buttons">
-        
+        <a class="btn-gold" href="payment.html">Start Subscription</a>
         <a class="btn-outline" href="hotels.html">Explore hotels</a>
       </div>
     </section>
 
-    <form class="search-box" onsubmit="return false;">
+    <form class="search-box" id="home-search-form" onsubmit="return false;">
       <div class="field">
         <label for="checkin">Check in</label>
         <input type="date" id="checkin" />
@@ -248,12 +270,42 @@
       <button type="button" class="btn-gold" id="search-btn">Search</button>
     </form>
 
-    <div class="demo-note">
-      <span>Demo website with sample data. Accent colour</span>
-      <span class="accent-sample" aria-label="Accent colour sample"></span>
+    <section class="highlights">
+      <article class="info-card">
+        <h2>Multilingual AI Guest Agent</h2>
+        <p>Respond to international guests automatically in their own language and assist with room inquiries and bookings.</p>
+      </article>
+      <article class="info-card">
+        <h2>Global Locations &amp; Maps</h2>
+        <p>Browse hotel destinations across Europe, the Middle East, North America, and worldwide on interactive maps.</p>
+      </article>
+      <article class="info-card">
+        <h2>Instant Monthly Plans</h2>
+        <p>Choose Starter ($29/mo) or Pro ($99/mo) via USDT (TRC20) with clear verification and dashboard access.</p>
+      </article>
+    </section>
+
+    <div class="plan-strip">
+      <span><strong>Monthly Plans:</strong> Starter — $29 USDT/mo &nbsp;|&nbsp; Pro — $99 USDT/mo (TRC20)</span>
+      <a class="btn-gold" href="payment.html">Pay &amp; Activate</a>
     </div>
   </main>
 
+  <script src="app.js"></script>
+  <script>
+    (function () {
+      const searchBtn = document.getElementById("search-btn");
+      if (searchBtn) {
+        searchBtn.addEventListener("click", () => {
+          const checkin = document.getElementById("checkin")?.value || "";
+          const checkout = document.getElementById("checkout")?.value || "";
+          const guests = document.getElementById("guests")?.value || "2 adults";
+          const params = new URLSearchParams({ checkin, checkout, guests });
+          window.location.href = `hotels.html?${params.toString()}`;
+        });
+      }
+    })();
+  </script>
   <script type="module" src="auth.js"></script>
 </body>
 </html>
