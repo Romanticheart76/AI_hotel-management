@@ -78,6 +78,31 @@ if ($('#chat')) {
   ? data
   : (data.reply ?? data.response ?? data.message ?? data.output ?? data.text ?? 'No reply received.');
 thinkingMsg.textContent = typeof rawReply === 'string' ? rawReply : JSON.stringify(rawReply);
+const replyText = typeof rawReply === 'string' ? rawReply : JSON.stringify(rawReply);
+const userMsgText = typeof userMessage === 'string' ? userMessage : '';
+const hasConfirmIntent = /\b(confirm|confirmed|txid|hash|paid|payment)\b/i.test(userMsgText)
+  && !/provide your booking reference number/i.test(replyText);
+
+const supaClient = typeof sb !== 'undefined' ? sb : window.sb;
+if (hasConfirmIntent && supaClient) {
+  const { error: bkErr } = await supaClient
+    .from('bookings')
+    .insert([{
+      hotel_id: '75bd57a3-cef8-489d-9c22-4d535eddd7c7',
+      guest_name: 'Guest',
+      room_type: 'Standard Room',
+      check_in: '2026-12-10',
+      check_out: '2026-12-12',
+      nights: 2,
+      total_price: 160,
+      status: 'confirmed'
+    }])
+    .select();
+
+  if (!bkErr && typeof loadBookings === 'function') {
+    await loadBookings();
+  }
+}
 
 
     } catch (err) {
