@@ -73,30 +73,44 @@ function applyStatusToCard(cardEl, nextStatus) {
 
   const walker = document.createTreeWalker(cardEl, NodeFilter.SHOW_TEXT);
   let node;
+  let replacedAny = false;
   while ((node = walker.nextNode())) {
     if (/Status:\s*(rejected|pending_verification|active|approved)/i.test(node.nodeValue || '')) {
       node.nodeValue = node.nodeValue.replace(
         /(Status:\s*)(rejected|pending_verification|active|approved)/gi,
         `$1${nextStatus}`
       );
+      replacedAny = true;
+    }
+  }
+
+  if (!replacedAny) {
+    const targets = Array.from(cardEl.querySelectorAll('p, div, span, li, small'));
+    for (const el of targets) {
+      if (
+        el.children.length === 0 &&
+        /Status:\s*(rejected|pending_verification|active|approved)/i.test(el.textContent || '')
+      ) {
+        el.textContent = (el.textContent || '').replace(
+          /(Status:\s*)(rejected|pending_verification|active|approved)/gi,
+          `$1${nextStatus}`
+        );
+      }
     }
   }
 }
 
 function findQueueCardFromButton(btn) {
   let curr = btn.parentElement;
-  for (let i = 0; i < 4 && curr; i++) {
+  for (let i = 0; i < 5 && curr; i++) {
     const t = curr.textContent || '';
-    if (/Plan:\s*/i.test(t) && /Status:\s*/i.test(t) && /TxID:/i.test(t)) {
+    const planCount = (t.match(/Plan:\s*/gi) || []).length;
+    if (planCount === 1 && /Status:\s*/i.test(t) && /TxID:/i.test(t)) {
       return curr;
     }
     curr = curr.parentElement;
   }
-  return (
-    btn.closest('[class*="card"], [class*="item"], [class*="queue"]') ||
-    btn.parentElement?.parentElement ||
-    btn.parentElement
-  );
+  return btn.parentElement?.parentElement || btn.parentElement;
 }
 
 function autoVerifyQueueCards() {
@@ -649,4 +663,11 @@ if (document.readyState === 'loading') {
   initAllControls();
 }
 
-window.handleUserC
+window.handleUserChatMessage = handleUserChatMessage;
+window.saveBookingToSupabase = saveBookingToSupabase;
+window.updateSubscriptionStatusInDB = updateSubscriptionStatusInDB;
+window.autoVerifyQueueCards = autoVerifyQueueCards;
+window.isValidTronTxid = isValidTronTxid;
+window.resetBookingConversation = resetBookingConversation;
+window.conversationState = conversationState;
+
