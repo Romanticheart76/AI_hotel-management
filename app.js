@@ -111,9 +111,20 @@ if ($('#chat')) {
         status: 'confirmed'
       }])
     })
-      .then(r => (r.ok && typeof loadBookings === 'function' ? loadBookings() : null))
-      .catch(() => {});
+      
+      .then(async r => {
+      if (!r.ok) {
+        const t = await r.text();
+        thinkingMsg.textContent += "\n[DB Error " + r.status + ": " + t + "]";
+        return;
+      }
+      if (typeof loadBookings === "function") await loadBookings();
+    })
+    .catch(e => {
+      thinkingMsg.textContent += "\n[Fetch Error: " + e.message + "]";
+    });
   }
+
 } catch (err) {
   thinkingMsg.textContent = 'Connection error: ' + (err && err.message ? err.message : String(err));
 }
