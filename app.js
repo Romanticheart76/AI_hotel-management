@@ -102,7 +102,8 @@ if ($('#chat')) {
       },
       body: JSON.stringify([{
         hotel_id: '75bd57a3-cef8-489d-9c22-4d535eddd7c7',
-        guest_name: guestName,
+        guest_name: guestName,         guest_phone: '+923001234567',
+
         room_type: 'Standard Room',
               check_in: '2026-12-10',
 
