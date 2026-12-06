@@ -3,49 +3,96 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign Up | AI Hotel</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <title>Sign Up - AI Hotel</title>
+  <link rel="stylesheet" href="style.css" />
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; }
-    .wrap { max-width: 440px; margin: 24px auto; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; }
-    .top-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-    .top-links a { padding: 7px 11px; border-radius: 8px; background: #0f172a; border: 1px solid #334155; color: #f8fafc; text-decoration: none; font-size: 13px; font-weight: 600; }
-    .top-links a.gold { background: #e8b84a; border-color: #e8b84a; color: #0f172a; }
-    label { display: block; font-size: 13px; color: #cbd5e1; margin-top: 12px; margin-bottom: 5px; }
-    input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 15px; }
-    #otpCode { letter-spacing: 6px; font-size: 20px; font-weight: 700; text-align: center; }
-    button { width: 100%; margin-top: 14px; padding: 11px 14px; border: none; border-radius: 8px; background: #10b981; color: #052e16; font-size: 15px; font-weight: 700; cursor: pointer; }
-    button.secondary { background: #334155; color: #f8fafc; margin-top: 10px; }
-    .msg { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #0f172a; border: 1px solid #334155; font-size: 13px; line-height: 1.45; white-space: pre-line; }
-    .hidden { display: none; }
+    .hidden {
+      display: none;
+    }
+    .auth-box {
+      max-width: 420px;
+      margin: 40px auto;
+      padding: 24px;
+      border-radius: 12px;
+      background: #ffffff;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+    }
+    .auth-box label {
+      display: block;
+      margin-top: 12px;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .auth-box input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+    .auth-box button {
+      width: 100%;
+      margin-top: 16px;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .auth-box button.secondary {
+      background: #e2e8f0;
+      color: #0f172a;
+      margin-top: 10px;
+    }
+    .msg {
+      margin-top: 16px;
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: break-word;
+    }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <div class="wrap">
-    <div class="top-links">
-      <a href="index.html">&larr; Home</a>
-      <a href="login.html">Login</a>
-      <a class="gold" href="subscription.html">Plans ($29 / $99 / $299)</a>
-    </div>
-
-    <h2>Create Account</h2>
+  <div class="auth-box">
+    <h2>Create AI Hotel Account</h2>
 
     <form id="signupForm">
       <label for="fullName">Full Name</label>
-      <input id="fullName" type="text" placeholder="Your name" required />
+      <input
+        id="fullName"
+        type="text"
+        placeholder="Your name"
+        required
+      />
 
       <label for="email">Email Address</label>
-      <input id="email" type="email" placeholder="you@example.com" required />
+      <input
+        id="email"
+        type="email"
+        placeholder="you@example.com"
+        required
+      />
 
       <label for="password">Password (min 6 chars)</label>
-      <input id="password" type="password" minlength="6" placeholder="Create password" required />
+      <input
+        id="password"
+        type="password"
+        minlength="6"
+        placeholder="Create password"
+        required
+      />
 
-      <button id="sendCodeBtn" type="submit">Send 6-Digit Verification Code</button>
+      <button id="sendCodeBtn" type="submit">
+        Send 6-Digit Verification Code
+      </button>
     </form>
 
     <div id="otpBox" class="hidden">
-      <p class="msg" style="margin-top:16px;">
-        6-digit verification code aapke email par bhej diya gaya hai. Neeche 6 hindsoun ka code likhein:
+      <p class="msg" style="margin-top: 16px;">
+        6-digit verification code aapke email par bhej diya gaya hai (Inbox aur Spam dono check karein).
       </p>
 
       <label for="otpCode">6-Digit Code</label>
@@ -58,16 +105,23 @@
         placeholder="000000"
       />
 
-      <button id="verifyOtpBtn" type="button" onclick="verifyEmailOtp()">Verify Code &amp; Activate</button>
-      <button id="resendOtpBtn" class="secondary" type="button" onclick="resendOtp()">Resend 6-Digit Code</button>
+      <button id="verifyOtpBtn" type="button" onclick="verifyEmailOtp()">
+        Verify Code &amp; Activate
+      </button>
+
+      <button id="resendOtpBtn" class="secondary" type="button" onclick="resendOtp()">
+        Resend 6-Digit Code
+      </button>
     </div>
 
-    <div id="statusBox" class="msg">Enter details to receive your 6-digit email verification code.</div>
+    <div id="statusBox" class="msg">
+      Enter details to receive your 6-digit email verification code.
+    </div>
   </div>
 
   <script>
     const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
+    const SUPABASE_ANON_KEY = "TwnLndqKyVXQ__0mW_JKM";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let pendingEmail = "";
@@ -75,6 +129,13 @@
 
     function setStatus(text) {
       document.getElementById("statusBox").textContent = text;
+    }
+
+    function showOtpBox() {
+      const otpBox = document.getElementById("otpBox");
+      otpBox.classList.remove("hidden");
+      otpBox.style.display = "block";
+      document.getElementById("otpCode").focus();
     }
 
     document.getElementById("signupForm").addEventListener("submit", async (e) => {
@@ -85,6 +146,11 @@
       const password = document.getElementById("password").value;
       const btn = document.getElementById("sendCodeBtn");
 
+      if (!email || password.length < 6) {
+        setStatus("Sahi email aur kam az kam 6 characters ka password likhein.");
+        return;
+      }
+
       btn.disabled = true;
       setStatus("Sending 6-digit verification code...");
 
@@ -92,7 +158,8 @@
         email,
         password,
         options: {
-          data: { full_name: fullName }
+          data: { full_name: fullName },
+          emailRedirectTo: "https://hotel-ai-qamar.vercel.app/dashboard.html"
         }
       });
 
@@ -105,20 +172,21 @@
 
       pendingEmail = email;
       pendingFullName = fullName;
+      showOtpBox();
 
-      // Agar session foran ban gaya (email confirmation off ho) to direct dashboard
-      if (data.session) {
+      if (data && data.session) {
+        setStatus("Account created and signed in. Redirecting to dashboard...");
         window.location.href = "dashboard.html";
         return;
       }
 
-      document.getElementById("otpBox").classList.remove("hidden");
-      document.getElementById("otpCode").focus();
-      setStatus(`6-digit code sent to ${email}. Check Inbox or Spam folder.`);
+      setStatus(
+        `Verification request bhej di gayi hai (${email}). 6-digit code ke liye Inbox ya Spam folder check karein. Agar email na aaye to Supabase built-in email rate limit ya SMTP check karein.`
+      );
     });
 
     async function verifyEmailOtp() {
-      const token = document.getElementById("otpCode").value.replace(/\D/g, "").trim();
+      const token = document.getElementById("otpCode").value.trim();
       const verifyBtn = document.getElementById("verifyOtpBtn");
 
       if (!pendingEmail) {
@@ -126,7 +194,7 @@
         return;
       }
 
-      if (token.length !== 6) {
+      if (!/^\d{6}$/.test(token)) {
         setStatus("Please enter a valid 6-digit code (6 numbers).");
         return;
       }
@@ -148,7 +216,9 @@
       }
 
       if (pendingFullName && data.user) {
-        await sb.auth.updateUser({ data: { full_name: pendingFullName } }).catch(() => {});
+        await sb.auth.updateUser({
+          data: { full_name: pendingFullName }
+        }).catch(() => {});
       }
 
       setStatus("Email verified! Redirecting to dashboard...");
@@ -167,7 +237,10 @@
 
       const { error } = await sb.auth.resend({
         type: "signup",
-        email: pendingEmail
+        email: pendingEmail,
+        options: {
+          emailRedirectTo: "https://hotel-ai-qamar.vercel.app/dashboard.html"
+        }
       });
 
       resendBtn.disabled = false;
