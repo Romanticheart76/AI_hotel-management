@@ -284,12 +284,15 @@
 
   <script src="app.js"></script>
   <script>
-    const SUPABASE_URL = window.SUPABASE_URL || "https://idsiatzjostngkaeurjf.supabase.co";
-    const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
-    const HOTEL_ID = "75bd57a3-cef8-489d-9c22-4d535eddd7c7";
-    const TRC20_WALLET = "TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs";
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    let currentUser = null;
+   const HOTEL_ID = "75bd57a3-cef8-489d-9c22-4d535eddd7c7";
+  const TRC20_WALLET = "TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs";
+  const sb = window.supabase.createClient(
+    window.SUPABASE_URL,
+    window.SUPABASE_KEY || window.SUPABASE_ANON_KEY
+  );
+  let currentUser = null;
+
+    
 
     function isValidTronHash(hash) {
       return /^[A-Fa-f0-9]{64}$/.test(String(hash || "").trim());
