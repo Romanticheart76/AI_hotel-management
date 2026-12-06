@@ -85,6 +85,63 @@ thinkingMsg.textContent = typeof rawReply === 'string' ? rawReply : JSON.stringi
     }
   };
 }
+document.addEventListener("DOMContentLoaded", () => {
+  const confirmBookingBtn = document.getElementById("btn-confirm-booking");
+  if (!confirmBookingBtn) return;
+
+  confirmBookingBtn.addEventListener("click", async () => {
+    const statusEl = document.getElementById("bk-status-msg");
+    const guestName = document.getElementById("bk-guest-name").value.trim();
+    const roomType = document.getElementById("bk-room-type").value.trim() || "Standard Room";
+    const checkIn = document.getElementById("bk-checkin").value;
+    const checkOut = document.getElementById("bk-checkout").value;
+    const nights = Number(document.getElementById("bk-nights").value || 1);
+    const totalPrice = Number(document.getElementById("bk-total-price").value || 0);
+
+    if (!guestName) {
+      statusEl.textContent = "Please enter guest name.";
+      return;
+    }
+
+    const client = typeof sb !== "undefined" ? sb : window.sb;
+    if (!client) {
+      statusEl.textContent = "Supabase client (sb) not found on this page.";
+      return;
+    }
+
+    confirmBookingBtn.disabled = true;
+    statusEl.textContent = "Saving booking...";
+
+    const { data, error } = await client
+      .from("bookings")
+      .insert([
+        {
+          hotel_id: "75bd57a3-cef8-489d-9c22-4d535eddd7c7",
+          guest_name: guestName,
+          room_type: roomType,
+          check_in: checkIn || null,
+          check_out: checkOut || null,
+          nights,
+          total_price: totalPrice,
+          status: "confirmed"
+        }
+      ])
+      .select();
+
+    confirmBookingBtn.disabled = false;
+
+    if (error) {
+      statusEl.textContent = "Error: " + error.message;
+      return;
+    }
+
+    const bookingRef = data?.[0]?.id || "Confirmed";
+    statusEl.textContent = "Booking confirmed! Ref: " + bookingRef;
+    if (typeof loadBookings === "function") {
+      await loadBookings();
+    }
+  });
+});
 
 all('.city').forEach(b => b.onclick = () => {
   if ($('#map')) {
