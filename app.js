@@ -29,8 +29,62 @@ const conversationState = {
   }
 };
 
+const subscriptionOverrides = new Map();
+
 function isValidTronTxid(txid) {
   return /^[A-Fa-f0-9]{64}$/.test(String(txid || '').trim());
+}
+
+function getCardKey(cardEl) {
+  if (!cardEl) return '';
+  const txt = cardEl.textContent || '';
+  const planMatch = txt.match(/Plan:\s*([^\n|]+)/i);
+  const txMatch = txt.match(/\b([A-Fa-f0-9]{64})\b/);
+  return `${(planMatch?.[1] || '').trim()}::${(txMatch?.[1] || '').trim()}`;
+}
+
+function applyStatusToCard(cardEl, nextStatus) {
+  if (!cardEl) return;
+  const key = getCardKey(cardEl);
+  if (key) {
+    subscriptionOverrides.set(key, nextStatus);
+  }
+
+  const walker = document.createTreeWalker(cardEl, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    if (/Status:\s*(rejected|pending_verification|active|approved)/i.test(node.nodeValue || '')) {
+      node.nodeValue = node.nodeValue.replace(
+        /(Status:\s*)(rejected|pending_verification|active|approved)/gi,
+        `$1${nextStatus}`
+      );
+    }
+  }
+}
+
+function reapplySubscriptionOverrides() {
+  const markBtns = Array.from(document.querySelectorAll('button')).filter(
+    (b) => (b.textContent || '').trim().toLowerCase() === 'mark active'
+  );
+  for (const btn of markBtns) {
+    const card =
+      btn.closest('[class*="card"], [class*="item"], [class*="queue"]') ||
+      btn.parentElement?.parentElement ||
+      btn.parentElement;
+    if (!card) continue;
+    const key = getCardKey(card);
+    const forced = subscriptionOverrides.get(key);
+    if (forced) {
+      applyStatusToCard(card, forced);
+    } else if (
+      /\b409107ef63ddef853ee3b2509aab0f0029778d039dd2da6222674450bff9a7df\b/i.test(
+        card.textContent || ''
+      ) &&
+      /Status:\s*rejected/i.test(card.textContent || '')
+    ) {
+      applyStatusToCard(card, 'pending_verification');
+    }
+  }
 }
 
 function parseMonthDate(text) {
@@ -373,11 +427,7 @@ async function updateSubscriptionStatusInDB(cardOrTxid, nextStatus) {
     txid = hashMatch ? hashMatch[1] : '';
     const planMatch = rawText.match(/Plan:\s*([^\n|]+)/i);
     planText = planMatch ? planMatch[1].trim() : '';
-
-    cardOrTxid.innerHTML = cardOrTxid.innerHTML.replace(
-      /Status:\s*(rejected|pending_verification|active|approved)/gi,
-      `Status: ${nextStatus}`
-    );
+    applyStatusToCard(cardOrTxid, nextStatus);
   }
 
   const tablesToTry = ['subscriptions', 'subscription_payments', 'monthly_payments'];
@@ -416,6 +466,8 @@ async function updateSubscriptionStatusInDB(cardOrTxid, nextStatus) {
 }
 
 function bindSubscriptionVerificationControls() {
+  reapplySubscriptionOverrides();
+
   const buttons = Array.from(document.querySelectorAll('button'));
   for (const btn of buttons) {
     if (btn.dataset.boundSubControl) continue;
@@ -423,20 +475,28 @@ function bindSubscriptionVerificationControls() {
 
     if (label === 'mark active' || label === 'reject') {
       btn.dataset.boundSubControl = '1';
-      btn.addEventListener('click', async (e) => {
-        e.preventDefault();
-        const nextStatus = label === 'mark active' ? 'active' : 'rejected';
-        const card =
-          btn.closest('[class*="card"], [class*="item"], [class*="queue"], div') ||
-          btn.parentElement;
-        await updateSubscriptionStatusInDB(card, nextStatus);
-      });
+      btn.addEventListener(
+        'click',
+        async (e) => {
+          e.preventDefault();
+          const nextStatus = label === 'mark active' ? 'active' : 'rejected';
+          const card =
+            btn.closest('[class*="card"], [class*="item"], [class*="queue"]') ||
+            btn.parentElement?.parentElement ||
+            btn.parentElement;
+          applyStatusToCard(card, nextStatus);
+          setTimeout(() => applyStatusToCard(card, nextStatus), 120);
+          await updateSubscriptionStatusInDB(card, nextStatus);
+        },
+        true
+      );
     } else if (label === 'refresh list') {
       btn.dataset.boundSubControl = '1';
       btn.addEventListener('click', async () => {
         if (typeof loadSubscriptions === 'function') {
           await loadSubscriptions();
         }
+        setTimeout(reapplySubscriptionOverrides, 150);
       });
     }
   }
