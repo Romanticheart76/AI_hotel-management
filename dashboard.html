@@ -131,121 +131,150 @@
     import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
     const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
-    const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
+    const activeAnonKey =
+      window.SUPABASE_ANON_KEY ||
+      window.__SUPABASE_ANON_KEY__ ||
+      "";
 
-    const sb = window.supabaseClient || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const sb =
+      window.supabaseClient ||
+      (activeAnonKey ? createClient(SUPABASE_URL, activeAnonKey) : null);
 
-    const form = document.getElementById("hotel-config-form");
-    const statusEl = document.getElementById("hotel-save-status");
-    const tbody = document.getElementById("live-bookings-tbody");
-    const refreshBtn = document.getElementById("refresh-bookings-btn");
-
-    let activeHotelId = null;
-
-    function esc(v) {
-      return String(v ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    async function loadHotelConfig() {
-      const { data, error } = await sb.from("hotels").select("*").limit(1);
-      if (error || !data || !data[0]) {
-        if (statusEl) statusEl.textContent = "Hotel profile load nahi ho saka (anon key check karein).";
-        return;
+    function setRefreshStatus(message, isError = false) {
+      let statusEl = document.getElementById("refresh-live-status");
+      if (!statusEl) {
+        const refreshBtn = document.getElementById("refresh-bookings-btn");
+        if (refreshBtn && refreshBtn.parentElement) {
+          statusEl = document.createElement("span");
+          statusEl.id = "refresh-live-status";
+          statusEl.style.fontSize = "13px";
+          statusEl.style.marginLeft = "8px";
+          refreshBtn.parentElement.appendChild(statusEl);
+        }
       }
-
-      const h = data[0];
-      activeHotelId = h.id;
-      window.activeHotelId = h.id;
-
-      document.getElementById("cfg-hotel-name").value = h.hotel_name || "";
-      document.getElementById("cfg-city").value = h.city || "";
-      document.getElementById("cfg-checkin").value = h.check_in_time || "14:00";
-      document.getElementById("cfg-checkout").value = h.check_out_time || "12:00";
-      document.getElementById("cfg-rooms").value = JSON.stringify(h.rooms || [], null, 2);
-      document.getElementById("cfg-policies").value = h.policies || "";
+      if (statusEl) {
+        statusEl.textContent = message;
+        statusEl.style.color = isError ? "#dc2626" : "#16a34a";
+      }
     }
 
-    async function loadBookings() {
+    function renderBookingsTable(rows) {
+      const tbody = document.getElementById("live-bookings-tbody");
       if (!tbody) return;
 
-const { data: bookings, error } = await sb
-  .from("bookings")
-  .select("*")
-  .eq("hotel_id", "75bd57a3-cef8-489d-9c22-4d535eddd7c7")
-  .order("created_at", { ascending: false });
-   if (error) {
-        tbody.innerHTML = `<tr><td colspan="7">Error: ${esc(error.message)}</td></tr>`;
+      if (!rows || rows.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="7">No live bookings found.</td></tr>';
         return;
       }
 
-      const list = bookings || [];
-      const totalBookings = list.length;
-      const totalRevenue = list.reduce((acc, row) => acc + Number(row.total_price || 0), 0);
-      const totalNights = list.reduce((acc, row) => acc + Number(row.nights || 0), 0);
+      tbody.innerHTML = rows
+        .map((b) => {
+          const guest = b.guest_name || b.guest || b.name || "-";
+          const phone = b.phone || b.guest_phone || "-";
+          const room = b.room_type || b.room || "-";
+          const checkIn = b.check_in || b.checkin || "-";
+          const nights = Number(b.nights ?? 0) || 0;
+          const total = Number(b.total_amount ?? b.total ?? 0) || 0;
+          const status = b.status || "pending";
 
-      document.getElementById("kpi-total-bookings").textContent = String(totalBookings);
-      document.getElementById("kpi-total-revenue").textContent = `$${totalRevenue}`;
-      document.getElementById("kpi-total-nights").textContent = String(totalNights);
-
-      if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7">Abhi koi live booking nahi hai. AI Lab mein test booking karein!</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = list
-        .map(
-          (b) => `
-        <tr>
-          <td>${esc(b.guest_name)}</td>
-          <td>${esc(b.guest_phone)}</td>
-          <td>${esc(b.room_type)}</td>
-          <td>${esc(b.check_in)}</td>
-          <td>${Number(b.nights)}</td>
-          <td>$${Number(b.total_price)}</td>
-          <td>${esc(b.status)}</td>
-        </tr>
-      `
-        )
+          return `
+            <tr>
+              <td>${guest}</td>
+              <td>${phone}</td>
+              <td>${room}</td>
+              <td>${checkIn}</td>
+              <td>${nights}</td>
+              <td>$${total}</td>
+              <td>${status}</td>
+            </tr>
+          `;
+        })
         .join("");
     }
 
-    form?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!activeHotelId) return;
+    function updateKpis(rows) {
+      const list = Array.isArray(rows) ? rows : [];
+      const totalBookings = list.length;
+      const totalNights = list.reduce(
+        (sum, r) => sum + (Number(r.nights ?? 0) || 0),
+        0
+      );
+      const confirmedRevenue = list
+        .filter((r) => String(r.status || "").toLowerCase() === "confirmed")
+        .reduce(
+          (sum, r) => sum + (Number(r.total_amount ?? r.total ?? 0) || 0),
+          0
+        );
 
-      let parsedRooms;
-      try {
-        parsedRooms = JSON.parse(document.getElementById("cfg-rooms").value);
-        if (!Array.isArray(parsedRooms)) throw new Error("Rooms must be a JSON array");
-      } catch (err) {
-        statusEl.textContent = "Rooms JSON ghalat hai: " + err.message;
-        return;
+      const bookingsEl = document.getElementById("kpi-total-bookings");
+      const nightsEl = document.getElementById("kpi-total-nights");
+      const revenueEl = document.getElementById("kpi-confirmed-revenue");
+
+      if (bookingsEl) bookingsEl.textContent = String(totalBookings);
+      if (nightsEl) nightsEl.textContent = String(totalNights);
+      if (revenueEl) revenueEl.textContent = `$${confirmedRevenue}`;
+    }
+
+    async function refreshLiveData() {
+      const btn = document.getElementById("refresh-bookings-btn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Refreshing...";
       }
+      setRefreshStatus("Syncing with Supabase...");
 
-      statusEl.textContent = "Saving...";
-      const payload = {
-        hotel_name: document.getElementById("cfg-hotel-name").value.trim(),
-        city: document.getElementById("cfg-city").value.trim(),
-        check_in_time: document.getElementById("cfg-checkin").value.trim(),
-        check_out_time: document.getElementById("cfg-checkout").value.trim(),
-        rooms: parsedRooms,
-        policies: document.getElementById("cfg-policies").value.trim(),
-      };
+      try {
+        const client = window.supabaseClient || sb;
+        if (!client) {
+          throw new Error("Supabase client not initialized");
+        }
 
-      const { error } = await sb.from("hotels").update(payload).eq("id", activeHotelId);
-      statusEl.textContent = error
-        ? "Save error: " + error.message
-        : "Saved! AI Agent ab naye hotel rules/rates use kare ga.";
+        const { data, error } = await client
+          .from("bookings")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (error) {
+          throw error;
+        }
+
+        const rows = data || [];
+        updateKpis(rows);
+        renderBookingsTable(rows);
+        setRefreshStatus(`Updated (${rows.length} records)`);
+      } catch (err) {
+        console.error("Refresh failed:", err);
+        setRefreshStatus(
+          "Refresh error: " + (err?.message || "Could not load bookings"),
+          true
+        );
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Refresh Live Data";
+        }
+      }
+    }
+
+    const refreshBtn = document.getElementById("refresh-bookings-btn");
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        refreshLiveData();
+      });
+    }
+
+    window.refreshLiveData = refreshLiveData;
+
+    document.addEventListener("DOMContentLoaded", () => {
+      refreshLiveData();
     });
 
-    refreshBtn?.addEventListener("click", loadBookings);
-
-    await loadHotelConfig();
-    await loadBookings();
+    if (document.readyState !== "loading") {
+      refreshLiveData();
+    }
   </script>
 </body>
 </html>
+  
