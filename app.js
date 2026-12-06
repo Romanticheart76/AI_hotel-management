@@ -1,65 +1,13 @@
-function scanConfigFromPage() {
-  const win = window;
-  let url =
-    win.SUPABASE_URL ||
-    win.supabaseUrl ||
-    win.VITE_SUPABASE_URL ||
-    win.NEXT_PUBLIC_SUPABASE_URL ||
-    document.querySelector('meta[name="supabase-url"]')?.content ||
-    localStorage.getItem('SUPABASE_URL') ||
-    localStorage.getItem('supabaseUrl') ||
-    '';
-
-  let key =
-    win.SUPABASE_KEY ||
-    win.supabaseKey ||
-    win.SUPABASE_ANON_KEY ||
-    win.supabaseAnonKey ||
-    win.VITE_SUPABASE_ANON_KEY ||
-    win.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    document.querySelector('meta[name="supabase-key"]')?.content ||
-    localStorage.getItem('SUPABASE_KEY') ||
-    localStorage.getItem('supabaseKey') ||
-    '';
-
-  let fnUrl =
-    win.EDGE_FUNCTION_URL ||
-    win.edgeFunctionUrl ||
-    localStorage.getItem('EDGE_FUNCTION_URL') ||
-    '';
-
-  if (!url || !key || !fnUrl) {
-    const scripts = Array.from(document.querySelectorAll('script'));
-    for (const s of scripts) {
-      const txt = s.textContent || '';
-      if (!url) {
-        const uMatch = txt.match(/https:\/\/[a-z0-9-]+\.supabase\.co/i);
-        if (uMatch) url = uMatch[0];
-      }
-      if (!key) {
-        const kMatch = txt.match(/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/);
-        if (kMatch) key = kMatch[0];
-      }
-      if (!fnUrl) {
-        const fMatch = txt.match(/https:\/\/[a-z0-9-]+\.supabase\.co\/functions\/v1\/[A-Za-z0-9_-]+/i);
-        if (fMatch) fnUrl = fMatch[0];
-      }
-    }
-  }
-
-  url = String(url || '').replace(/\/+$/, '');
-  key = String(key || '').trim();
-  fnUrl = String(fnUrl || (url ? `${url}/functions/v1/booking-chat` : '')).trim();
-
-  return { url, key, fnUrl };
-}
-
-const scanned = scanConfigFromPage();
-const SUPABASE_URL = scanned.url || 'https://YOUR-PROJECT.supabase.co';
-const SUPABASE_KEY = scanned.key || 'YOUR-SUPABASE-ANON-KEY';
+const SUPABASE_URL = 'https://idsiatzjostngkaeurjf.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM';
 const EDGE_FUNCTION_URL =
-  scanned.fnUrl || `${SUPABASE_URL}/functions/v1/booking-chat`;
+  'https://idsiatzjostngkaeurjf.supabase.co/functions/v1/booking-chat';
 const TARGET_HOTEL_ID = '75bd57a3-cef8-489d-9c22-4d535eddd7c7';
+
+window.SUPABASE_URL = SUPABASE_URL;
+window.SUPABASE_KEY = SUPABASE_KEY;
+window.SUPABASE_ANON_KEY = SUPABASE_KEY;
+window.EDGE_FUNCTION_URL = EDGE_FUNCTION_URL;
 
 const ROOM_RATES = {
   'Standard Room': 80,
@@ -228,18 +176,6 @@ function buildStatefulPrompt(userQuery) {
 }
 
 async function saveBookingToSupabase(bookingPayload, thinkingMsg) {
-  if (
-    !SUPABASE_URL ||
-    !SUPABASE_KEY ||
-    SUPABASE_URL.includes('YOUR-PROJECT') ||
-    SUPABASE_KEY.includes('YOUR-SUPABASE-ANON-KEY')
-  ) {
-    if (thinkingMsg) {
-      thinkingMsg.textContent += '\n[Config Error: Set real SUPABASE_URL & SUPABASE_KEY in app.js]';
-    }
-    return null;
-  }
-
   try {
     const response = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, {
       method: 'POST',
@@ -327,20 +263,6 @@ async function handleUserChatMessage(userQuery, thinkingMsg, externalHistory = n
 
   const shouldSaveBooking =
     /\b(confirm|confirmed|txid|hash|paid|payment)\b/i.test(q);
-
-  const hasPlaceholderConfig =
-    !SUPABASE_URL ||
-    !SUPABASE_KEY ||
-    SUPABASE_URL.includes('YOUR-PROJECT') ||
-    SUPABASE_KEY.includes('YOUR-SUPABASE-ANON-KEY');
-
-  if (hasPlaceholderConfig) {
-    if (thinkingMsg) {
-      thinkingMsg.textContent =
-        '[Config Error: Paste real SUPABASE_URL & SUPABASE_KEY at top of app.js]';
-    }
-    return;
-  }
 
   try {
     const aiResponse = await fetch(EDGE_FUNCTION_URL, {
