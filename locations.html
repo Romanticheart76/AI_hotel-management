@@ -1,18 +1,98 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Maps | AI Hotel</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .map-shell {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .europe-box {
+      padding: 14px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .europe-search-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .europe-search-row input {
+      flex: 1;
+      min-width: 210px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 14px;
+      background: #ffffff;
+      color: #0f172a;
+    }
+    .europe-search-row button {
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: none;
+      background: #1d4ed8;
+      color: #ffffff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .europe-cities {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .eu-city-btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: none;
+      background: #d9a441;
+      color: #111827;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .map-frame-wrap {
+      position: relative;
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      background: #e2e8f0;
+      min-height: 360px;
+    }
+    .map-frame-wrap iframe {
+      width: 100%;
+      height: 380px;
+      border: 0;
+      display: block;
+    }
+    .open-maps-link {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #0f172a;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid #cbd5e1;
+    }
+  </style>
 </head>
 <body>
   <header>
-    <a class="logo" href="index.html">🏨 AI Hotel</a>
     <nav>
       <a href="index.html">Home</a>
       <a href="hotels.html">Hotels</a>
-      
       <a href="dashboard.html">Dashboard</a>
       <a href="subscription.html">Subscription</a>
       <a href="ai-lab.html">AI Lab</a>
@@ -29,22 +109,114 @@
     </section>
 
     <div class="bar">
-      <button class="btn city">Miami, USA</button>
-      <button class="btn city">New York, USA</button>
-      <button class="btn city">Dubai, UAE</button>
-      <button class="btn city">London, UK</button>
-      <button class="btn city">Paris, France</button>
+      <button type="button" class="btn city" data-query="hotels in Miami, USA">Miami, USA</button>
+      <button type="button" class="btn city" data-query="hotels in New York, USA">New York, USA</button>
+      <button type="button" class="btn city" data-query="hotels in Dubai, UAE">Dubai, UAE</button>
+      <button type="button" class="btn city" data-query="hotels in London, UK">London, UK</button>
+      <button type="button" class="btn city" data-query="hotels in Paris, France">Paris, France</button>
     </div>
 
-    <iframe id="map" title="Map" loading="lazy" src="https://maps.google.com/maps?q=Miami&output=embed"></iframe>
+    <div class="map-shell">
+      <div class="europe-box">
+        <div class="europe-search-row">
+          <input
+            id="europeHotelInput"
+            type="text"
+            placeholder="Search any city or hotel in Europe (e.g. Rome, Madrid, Berlin, Zurich)"
+          />
+          <button id="europeSearchBtn" type="button">Search Map</button>
+        </div>
+
+        <div class="europe-cities">
+          <button type="button" class="eu-city-btn" data-query="hotels in Rome, Italy">Rome, Italy</button>
+          <button type="button" class="eu-city-btn" data-query="hotels in Madrid, Spain">Madrid, Spain</button>
+          <button type="button" class="eu-city-btn" data-query="hotels in Berlin, Germany">Berlin, Germany</button>
+          <button type="button" class="eu-city-btn" data-query="hotels in Amsterdam, Netherlands">Amsterdam, Netherlands</button>
+          <button type="button" class="eu-city-btn" data-query="hotels in Barcelona, Spain">Barcelona, Spain</button>
+          <button type="button" class="eu-city-btn" data-query="hotels in Vienna, Austria">Vienna, Austria</button>
+        </div>
+      </div>
+
+      <div class="map-frame-wrap">
+        <iframe
+          id="hotelMapFrame"
+          title="Hotel Locations Map"
+          src="https://www.google.com/maps?q=hotels%20in%20Miami%2C%20USA&output=embed"
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+        ></iframe>
+      </div>
+
+      <div>
+        <a
+          id="openInMapsBtn"
+          class="open-maps-link"
+          href="https://www.google.com/maps/search/?api=1&query=hotels%20in%20Miami%2C%20USA"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open in Maps ↗
+        </a>
+      </div>
+    </div>
   </main>
 
-  <footer>
-    Demo website with sample data.
-    <label>Accent colour <input type="color" id="color" value="#e8b84a"></label>
-  </footer>
-
   <script src="app.js"></script>
+  <script>
+    (function () {
+      const iframe = document.getElementById("hotelMapFrame");
+      const openLink = document.getElementById("openInMapsBtn");
+      const presetButtons = document.querySelectorAll(".btn.city");
+      const euButtons = document.querySelectorAll(".eu-city-btn");
+      const inputEl = document.getElementById("europeHotelInput");
+      const searchBtn = document.getElementById("europeSearchBtn");
+
+      function updateMapQuery(rawQuery, preferEurope = false) {
+        const clean = String(rawQuery || "").trim();
+        if (!clean) return;
+
+        let queryText = clean;
+        if (preferEurope && !/hotel/i.test(queryText)) {
+          queryText = `${queryText} hotels Europe`;
+        } else if (!/hotel/i.test(queryText)) {
+          queryText = `hotels in ${queryText}`;
+        }
+
+        const encoded = encodeURIComponent(queryText);
+        if (iframe) {
+          iframe.src = `https://www.google.com/maps?q=${encoded}&output=embed`;
+        }
+        if (openLink) {
+          openLink.href = `https://www.google.com/maps/search/?api=1&query=${encoded}`;
+        }
+      }
+
+      presetButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const q = btn.getAttribute("data-query") || btn.textContent;
+          updateMapQuery(q, false);
+        });
+      });
+
+      euButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const q = btn.getAttribute("data-query") || btn.textContent;
+          if (inputEl) inputEl.value = btn.textContent.trim();
+          updateMapQuery(q, true);
+        });
+      });
+
+      if (searchBtn && inputEl) {
+        searchBtn.addEventListener("click", () => updateMapQuery(inputEl.value, true));
+        inputEl.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            updateMapQuery(inputEl.value, true);
+          }
+        });
+      }
+    })();
+  </script>
   <script type="module" src="auth.js"></script>
 </body>
 </html>
