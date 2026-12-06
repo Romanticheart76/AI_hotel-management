@@ -1,5 +1,12 @@
-const SUPABASE_URL = window.SUPABASE_URL || 'https://YOUR-PROJECT.supabase.co';
-const SUPABASE_KEY = window.SUPABASE_KEY || 'YOUR-SUPABASE-ANON-KEY';
+const SUPABASE_URL =
+  window.SUPABASE_URL ||
+  window.supabaseUrl ||
+  'https://YOUR-PROJECT.supabase.co';
+const SUPABASE_KEY =
+  window.SUPABASE_KEY ||
+  window.supabaseKey ||
+  window.SUPABASE_ANON_KEY ||
+  'YOUR-SUPABASE-ANON-KEY';
 const EDGE_FUNCTION_URL =
   window.EDGE_FUNCTION_URL || `${SUPABASE_URL}/functions/v1/booking-chat`;
 const TARGET_HOTEL_ID = '75bd57a3-cef8-489d-9c22-4d535eddd7c7';
@@ -19,7 +26,8 @@ const conversationState = {
     check_in: null,
     nights: null,
     total_price: null,
-    txid: null
+    txid: null,
+    payment_confirmed: false
   }
 };
 
@@ -121,6 +129,11 @@ function updateBookingDraftFromText(text) {
   const txidMatch = input.match(/\b(?:txid|hash)\s*[:=-]?\s*`?([A-Za-z0-9]{10,100})`?/i);
   if (txidMatch && txidMatch[1]) {
     d.txid = txidMatch[1].trim();
+    d.payment_confirmed = true;
+  }
+
+  if (/\b(paid|payment|confirmed|confirm)\b/i.test(input)) {
+    d.payment_confirmed = true;
   }
 
   const resolvedRoom = d.room_type || 'Standard Room';
@@ -151,13 +164,14 @@ function buildStatefulPrompt(userQuery) {
     `check_in: ${d.check_in || '2026-12-10'}`,
     `nights: ${d.nights || 1}`,
     `total_price: $${d.total_price ?? ((ROOM_RATES[d.room_type || 'Standard Room'] || 80) * (d.nights || 1))}`,
-    d.txid ? `txid: ${d.txid}` : null
+    d.txid ? `txid: ${d.txid}` : null,
+    d.payment_confirmed ? 'payment_status: confirmed' : null
   ]
     .filter(Boolean)
     .join(', ');
 
   return [
-    'SYSTEM INSTRUCTION: Maintain active reservation state. Do NOT restart the conversation, re-greet, or re-list all room types when details are already provided. Use the known reservation details below and move directly toward confirming the booking.',
+    'SYSTEM INSTRUCTION: Maintain active reservation state. Do NOT restart the conversation, re-greet, or re-list all room types when details are already provided. If payment/TXID/confirm is provided, confirm the booking immediately.',
     `KNOWN RESERVATION DETAILS: ${knownSummary}`,
     `USER MESSAGE: ${userQuery}`
   ].join('\n');
@@ -197,15 +211,44 @@ async function saveBookingToSupabase(bookingPayload, thinkingMsg) {
   }
 }
 
+function findChatContainer(inputEl) {
+  if (!inputEl) return null;
+  let parent = inputEl.parentElement;
+  for (let i = 0; i < 4 && parent; i++) {
+    const candidate = parent.querySelector(
+      '[id*="messages"], [id*="chat"], [class*="messages"], [class*="chat-box"], [class*="chat-log"]'
+    );
+    if (candidate && candidate !== parent) return candidate;
+    parent = parent.parentElement;
+  }
+  return inputEl.parentElement;
+}
+
+function appendChatBubble(container, text, isUser = false) {
+  if (!container) return null;
+  const bubble = document.createElement('div');
+  bubble.style.whiteSpace = 'pre-line';
+  bubble.style.margin = '8px 0';
+  bubble.style.padding = '10px 14px';
+  bubble.style.borderRadius = '10px';
+  bubble.style.background = isUser ? '#1d4ed8' : '#e5e7eb';
+  bubble.style.color = isUser ? '#ffffff' : '#111827';
+  bubble.textContent = text;
+  container.appendChild(bubble);
+  container.scrollTop = container.scrollHeight;
+  return bubble;
+}
+
 async function handleUserChatMessage(userQuery, thinkingMsg, externalHistory = null) {
   const q = String(userQuery || '').trim();
   if (!q) return;
 
   updateBookingDraftFromText(q);
 
-  const historyToSend = Array.isArray(externalHistory) && externalHistory.length > 0
-    ? externalHistory
-    : conversationState.history;
+  const historyToSend =
+    Array.isArray(externalHistory) && externalHistory.length > 0
+      ? externalHistory
+      : conversationState.history;
 
   conversationState.history.push({ role: 'user', content: q });
 
@@ -243,6 +286,8 @@ async function handleUserChatMessage(userQuery, thinkingMsg, externalHistory = n
       if (thinkingMsg) {
         thinkingMsg.textContent = replyStr;
       }
+    } else if (thinkingMsg && !aiResponse.ok) {
+      thinkingMsg.textContent = `[AI Error ${aiResponse.status}]`;
     }
 
     const shouldSaveBooking =
@@ -250,14 +295,62 @@ async function handleUserChatMessage(userQuery, thinkingMsg, externalHistory = n
 
     if (shouldSaveBooking) {
       const bookingPayload = updateBookingDraftFromText(`${q}\n${replyStr}`);
-      await saveBookingToSupabase(bookingPayload, thinkingMsg);
+      const saved = await saveBookingToSupabase(bookingPayload, thinkingMsg);
+      if (saved && thinkingMsg && conversationState.draft.txid) {
+        thinkingMsg.textContent += `\nPayment & booking confirmed (TXID: ${conversationState.draft.txid}).`;
+      }
     }
   } catch (err) {
     if (thinkingMsg) {
       thinkingMsg.textContent =
-        'Connection error: ' +
-        (err && err.message ? err.message : String(err));
+        '[Fetch Error: ' +
+        (err && err.message ? err.message : String(err)) +
+        ']';
     }
+  }
+}
+
+function bindLiveChatUI() {
+  const inputEl =
+    document.querySelector('#chat-input, #message-input, input[placeholder*="rooms"], input[placeholder*="Ask"], textarea') ||
+    null;
+  if (!inputEl) return;
+
+  const formEl = inputEl.closest('form');
+  const sendBtn =
+    (formEl && formEl.querySelector('button[type="submit"], button')) ||
+    Array.from(document.querySelectorAll('button')).find((b) =>
+      /send/i.test((b.textContent || '').trim())
+    ) ||
+    null;
+
+  const chatBox = findChatContainer(inputEl);
+
+  const triggerSend = async (e) => {
+    if (e) e.preventDefault();
+    const val = (inputEl.value || '').trim();
+    if (!val) return;
+    inputEl.value = '';
+    appendChatBubble(chatBox, val, true);
+    const botBubble = appendChatBubble(chatBox, 'Thinking...', false);
+    await handleUserChatMessage(val, botBubble);
+  };
+
+  if (formEl && !formEl.dataset.boundChat) {
+    formEl.dataset.boundChat = '1';
+    formEl.addEventListener('submit', triggerSend);
+  } else if (sendBtn && !sendBtn.dataset.boundChat) {
+    sendBtn.dataset.boundChat = '1';
+    sendBtn.addEventListener('click', triggerSend);
+  }
+
+  if (!inputEl.dataset.boundEnter) {
+    inputEl.dataset.boundEnter = '1';
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        triggerSend(e);
+      }
+    });
   }
 }
 
@@ -270,8 +363,15 @@ function resetBookingConversation() {
     check_in: null,
     nights: null,
     total_price: null,
-    txid: null
+    txid: null,
+    payment_confirmed: false
   };
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bindLiveChatUI);
+} else {
+  bindLiveChatUI();
 }
 
 window.handleUserChatMessage = handleUserChatMessage;
