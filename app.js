@@ -29,6 +29,10 @@ const conversationState = {
   }
 };
 
+function isValidTronTxid(txid) {
+  return /^[A-Fa-f0-9]{64}$/.test(String(txid || '').trim());
+}
+
 function parseMonthDate(text) {
   const isoMatch =
     text.match(/check[\s_-]*in\s*[:=-]?\s*(\d{4}-\d{2}-\d{2})/i) ||
@@ -124,10 +128,15 @@ function updateBookingDraftFromText(text) {
     d.total_price = Number(priceMatch[1]);
   }
 
-  const txidMatch = input.match(/\b(?:txid|hash)\s*[:=-]?\s*`?([A-Za-z0-9]{10,100})`?/i);
+  const txidMatch =
+    input.match(/\b([A-Fa-f0-9]{64})\b/) ||
+    input.match(/\b(?:txid|hash)\s*[:=-]?\s*`?([A-Za-z0-9]{10,100})`?/i);
+
   if (txidMatch && txidMatch[1]) {
     d.txid = txidMatch[1].trim();
-    d.payment_confirmed = true;
+    if (isValidTronTxid(d.txid)) {
+      d.payment_confirmed = true;
+    }
   }
 
   if (/\b(paid|payment|confirmed|confirm)\b/i.test(input)) {
@@ -166,7 +175,9 @@ function buildLocalAssistantReply(userQuery, isConfirm) {
       `Guest: ${d.guest_name} (${d.guest_phone})`,
       `Room: ${room} — ${nights} night(s) from ${checkIn}`,
       `Total: $${total}`,
-      d.txid ? `TXID: ${d.txid}` : 'Payment status: Confirmed'
+      d.txid
+        ? `TXID (${d.txid.length} chars): ${d.txid} (${isValidTronTxid(d.txid) ? 'Valid 64-char TRC20 hash' : 'Check hash format'})`
+        : 'Payment status: Confirmed'
     ].join('\n');
   }
 
@@ -350,6 +361,110 @@ async function handleUserChatMessage(userQuery, thinkingMsg, externalHistory = n
   }
 }
 
+async function updateSubscriptionStatusInDB(cardOrTxid, nextStatus) {
+  let txid = '';
+  let planText = '';
+
+  if (typeof cardOrTxid === 'string') {
+    txid = cardOrTxid.trim();
+  } else if (cardOrTxid && cardOrTxid.nodeType === 1) {
+    const rawText = cardOrTxid.textContent || '';
+    const hashMatch = rawText.match(/\b([A-Fa-f0-9]{64})\b/);
+    txid = hashMatch ? hashMatch[1] : '';
+    const planMatch = rawText.match(/Plan:\s*([^\n|]+)/i);
+    planText = planMatch ? planMatch[1].trim() : '';
+
+    cardOrTxid.innerHTML = cardOrTxid.innerHTML.replace(
+      /Status:\s*(rejected|pending_verification|active|approved)/gi,
+      `Status: ${nextStatus}`
+    );
+  }
+
+  const tablesToTry = ['subscriptions', 'subscription_payments', 'monthly_payments'];
+  for (const tbl of tablesToTry) {
+    try {
+      const filter = txid
+        ? `txid=eq.${encodeURIComponent(txid)}`
+        : planText
+          ? `plan=ilike.*${encodeURIComponent(planText)}*`
+          : '';
+      if (!filter) continue;
+
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${tbl}?${filter}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify({ status: nextStatus })
+      });
+
+      if (res.ok) {
+        const rows = await res.json().catch(() => []);
+        if (Array.isArray(rows) && rows.length > 0) {
+          return { table: tbl, rows };
+        }
+      }
+    } catch (_) {
+      // Try next candidate table if not present
+    }
+  }
+
+  return null;
+}
+
+function bindSubscriptionVerificationControls() {
+  const buttons = Array.from(document.querySelectorAll('button'));
+  for (const btn of buttons) {
+    if (btn.dataset.boundSubControl) continue;
+    const label = (btn.textContent || '').trim().toLowerCase();
+
+    if (label === 'mark active' || label === 'reject') {
+      btn.dataset.boundSubControl = '1';
+      btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const nextStatus = label === 'mark active' ? 'active' : 'rejected';
+        const card =
+          btn.closest('[class*="card"], [class*="item"], [class*="queue"], div') ||
+          btn.parentElement;
+        await updateSubscriptionStatusInDB(card, nextStatus);
+      });
+    } else if (label === 'refresh list') {
+      btn.dataset.boundSubControl = '1';
+      btn.addEventListener('click', async () => {
+        if (typeof loadSubscriptions === 'function') {
+          await loadSubscriptions();
+        }
+      });
+    }
+  }
+
+  const txidInput = document.querySelector(
+    'input[placeholder*="TRON transaction ID" i], input[placeholder*="TxID" i], input[id*="txid" i]'
+  );
+  if (txidInput && !txidInput.dataset.boundTxidCheck) {
+    txidInput.dataset.boundTxidCheck = '1';
+    const validateInput = () => {
+      const val = (txidInput.value || '').trim();
+      if (!val) {
+        txidInput.setCustomValidity('');
+        return;
+      }
+      if (isValidTronTxid(val)) {
+        txidInput.setCustomValidity('');
+      } else {
+        txidInput.setCustomValidity(
+          'Enter a valid 64-character hexadecimal TRON transaction ID.'
+        );
+      }
+    };
+    txidInput.addEventListener('input', validateInput);
+    txidInput.addEventListener('blur', validateInput);
+  }
+}
+
 function bindLiveChatUI() {
   const inputEl =
     document.querySelector('#chat-input, #message-input, input[placeholder*="rooms"], input[placeholder*="Ask"], textarea') ||
@@ -394,6 +509,11 @@ function bindLiveChatUI() {
   }
 }
 
+function initAllControls() {
+  bindLiveChatUI();
+  bindSubscriptionVerificationControls();
+}
+
 function resetBookingConversation() {
   conversationState.history = [];
   conversationState.draft = {
@@ -409,12 +529,14 @@ function resetBookingConversation() {
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', bindLiveChatUI);
+  document.addEventListener('DOMContentLoaded', initAllControls);
 } else {
-  bindLiveChatUI();
+  initAllControls();
 }
 
 window.handleUserChatMessage = handleUserChatMessage;
 window.saveBookingToSupabase = saveBookingToSupabase;
+window.updateSubscriptionStatusInDB = updateSubscriptionStatusInDB;
+window.isValidTronTxid = isValidTronTxid;
 window.resetBookingConversation = resetBookingConversation;
 window.conversationState = conversationState;
