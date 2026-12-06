@@ -5,9 +5,9 @@
 const CONFIG = {
   // اپنا Supabase Project URL اور Anon Key یہاں سیٹ کریں (یا window.APP_CONFIG سے لیں)
   SUPABASE_URL:
-    window.APP_CONFIG?.SUPABASE_URL || "https://YOUR_PROJECT_REF.supabase.co",
+    window.APP_CONFIG?.SUPABASE_URL || "https://idsiatzjostngkaeurjf.supabase.co",
   SUPABASE_ANON_KEY:
-    window.APP_CONFIG?.SUPABASE_ANON_KEY || "YOUR_SUPABASE_ANON_KEY",
+    window.APP_CONFIG?.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA",
   CHAT_FUNCTION_NAME: "hotel-ai-chat",
   DEFAULT_BUSINESS_ID:
     window.APP_CONFIG?.DEFAULT_BUSINESS_ID ||
