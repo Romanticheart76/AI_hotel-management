@@ -166,25 +166,27 @@ function appendMessageBubble(role, text, isError = false) {
   if (!container) return;
 
   const wrapper = document.createElement("div");
-  wrapper.className = `chat-message chat-${role}${isError ? " chat-error" : ""}`;
-  wrapper.style.margin = "8px 0";
-  wrapper.style.padding = "10px 14px";
-  wrapper.style.borderRadius = "10px";
-  wrapper.style.whiteSpace = "pre-wrap";
-  wrapper.style.wordBreak = "break-word";
+function setLoadingState(isLoading) {
+  const sendBtn =
+    document.getElementById("sendChatBtn") ||
+    document.getElementById("sendBtn") ||
+    document.querySelector("[data-send-chat]");
+  const statusEl =
+    document.getElementById("chatStatus") ||
+    document.querySelector("[data-chat-status]");
 
-  if (role === "user") {
-    wrapper.style.backgroundColor = "#1d4ed8";
-    wrapper.style.color = "#ffffff";
-    wrapper.style.marginLeft = "18%";
-  } else {
-    wrapper.style.backgroundColor = isError ? "#fee2e2" : "#f1f5f9";
-    wrapper.style.color = isError ? "#991b1b" : "#0f172a";
-    wrapper.style.marginRight = "18%";
+  if (sendBtn) {
+    sendBtn.disabled = isLoading;
+    sendBtn.dataset.originalText =
+      sendBtn.dataset.originalText || sendBtn.textContent;
+    sendBtn.textContent = isLoading ? "Thinking..." : sendBtn.dataset.originalText;
   }
 
-  wrapper.textContent = text;
-  container.appendChild(wrapper);
+  if (statusEl) {
+    statusEl.textContent = isLoading ? "Thinking..." : "";
+  }
+}
+  
   container.scrollTop = container.scrollHeight;
 }
 
