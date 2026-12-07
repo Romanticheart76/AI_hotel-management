@@ -12,7 +12,7 @@ const CONFIG = {
   DEFAULT_BUSINESS_ID:
     window.APP_CONFIG?.DEFAULT_BUSINESS_ID ||
     localStorage.getItem("active_business_id") ||
-    "d7dc3547-45fe-4d37-9c16-268ea9d8d110",
+    "75bd57a3-cef8-489d-9c22-4d535eddd7c7",
   SESSION_STORAGE_KEY: "ai_hotel_chat_session_id",
 };
 
