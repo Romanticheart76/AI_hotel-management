@@ -98,13 +98,35 @@ async function sendChatMessageToEdgeFunction({
   const activeSessionId = sessionId || getOrCreateSessionId(false);
   const functionUrl = `${CONFIG.SUPABASE_URL.replace(/\/+$/, "")}/functions/v1/${CONFIG.CHAT_FUNCTION_NAME}`;
 
-  const headers = {
-    "Content-Type": "application/json",
-  };
-  if (CONFIG.SUPABASE_ANON_KEY && !CONFIG.SUPABASE_ANON_KEY.startsWith("YOUR_")) {
-    headers["Authorization"] = `Bearer ${CONFIG.SUPABASE_ANON_KEY}`;
-    headers["apikey"] = CONFIG.SUPABASE_ANON_KEY;
+const headers = {
+  "Content-Type": "application/json",
+};
+
+let authToken = CONFIG.SUPABASE_ANON_KEY;
+try {
+  if (typeof supabaseClient !== "undefined" && supabaseClient?.auth?.getSession) {
+    const { data: sessionData } = await supabaseClient.auth.getSession();
+    if (sessionData?.session?.access_token) {
+      authToken = sessionData.session.access_token;
+    }
+  } else {
+    const sbKey = Object.keys(localStorage).find((k) => k.startsWith("sb-") && k.endsWith("-auth-token"));
+    if (sbKey) {
+      const parsed = JSON.parse(localStorage.getItem(sbKey) || "null");
+      if (parsed?.access_token) {
+        authToken = parsed.access_token;
+      }
+    }
   }
+} catch (_authErr) {
+  // Fallback to anon key if session lookup isn't available
+}
+
+if (CONFIG.SUPABASE_ANON_KEY && !CONFIG.SUPABASE_ANON_KEY.startsWith("YOUR_")) {
+  headers["Authorization"] = `Bearer ${authToken}`;
+  headers["apikey"] = CONFIG.SUPABASE_ANON_KEY;
+}
+  
 
   const response = await fetch(functionUrl, {
     method: "POST",
