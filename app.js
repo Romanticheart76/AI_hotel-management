@@ -6,7 +6,7 @@ const CONFIG = {
   SUPABASE_URL:
     window.SUPABASE_URL ||
     window.ENV?.SUPABASE_URL ||
-    "http://idsiatzjostngkaeurjf.supabase.co",
+    "https://idsiatzjostngkaeurjf.supabase.co",
   SUPABASE_ANON_KEY:
     window.SUPABASE_ANON_KEY ||
     window.ENV?.SUPABASE_ANON_KEY ||
