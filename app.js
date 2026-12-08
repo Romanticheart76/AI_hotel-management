@@ -12,7 +12,7 @@ const CONFIG = {
     window.ENV?.SUPABASE_ANON_KEY ||
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA",
   CHAT_FUNCTION_NAME: window.CHAT_FUNCTION_NAME || "hotel-ai-chat",
-  DEFAULT_BUSINESS_ID: window.DEFAULT_BUSINESS_ID || "default",
+  DEFAULT_BUSINESS_ID: window.DEFAULT_BUSINESS_ID || "75bd57a3-cef8-489d-9c22-4d535eddd7c7",
   SESSION_STORAGE_KEY: "ai_hotel_chat_session_id",
 };
 
