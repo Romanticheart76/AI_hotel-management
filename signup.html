@@ -109,99 +109,21 @@
         required
       />
 
-      <button id="sendCodeBtn" type="submit">
-        Send 6-Digit Verification Code
+           <button id="sendCodeBtn" type="submit">
+        Create Account
       </button>
     </form>
-
-    <div id="otpBox" class="hidden">
-      <p class="msg" style="margin-top: 16px;">
-        Email se 6-digit code copy karke neeche 6 boxes mein paste karein (Inbox aur Spam dono check karein).
-      </p>
-
-      <label>6-Digit Verification Code</label>
-      <div class="otp-boxes" id="otpInputs">
-        <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1" />
-        <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 2" />
-        <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 3" />
-        <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 4" />
-        <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 5" />
-        <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 6" />
-      </div>
-
-      <button id="verifyOtpBtn" type="button" onclick="verifyEmailOtp()">
-        Verify Code &amp; Activate
-      </button>
-
-      <button id="resendOtpBtn" class="secondary" type="button" onclick="resendOtp()">
-        Resend 6-Digit Code
-      </button>
-    </div>
-
     <div id="statusBox" class="msg">
-      Enter details to receive your 6-digit email verification code.
+      Enter your details to create your account.
     </div>
   </div>
-
   <script>
     const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
     const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-    let pendingEmail = "";
-    let pendingFullName = "";
-    let pendingPassword = "";
-
-    const otpDigits = Array.from(document.querySelectorAll(".otp-digit"));
-
-    otpDigits.forEach((input, idx) => {
-      input.addEventListener("input", () => {
-        input.value = input.value.replace(/\D/g, "").slice(0, 1);
-        if (input.value && idx < otpDigits.length - 1) {
-          otpDigits[idx + 1].focus();
-        }
-      });
-
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Backspace" && !input.value && idx > 0) {
-          otpDigits[idx - 1].focus();
-        }
-      });
-
-      input.addEventListener("paste", (e) => {
-        e.preventDefault();
-        const pasted = (e.clipboardData || window.clipboardData)
-          .getData("text")
-          .replace(/\D/g, "")
-          .slice(0, 6);
-
-        if (!pasted) return;
-
-        for (let i = 0; i < otpDigits.length; i++) {
-          otpDigits[i].value = pasted[i] || "";
-        }
-
-        const nextIndex = Math.min(pasted.length, otpDigits.length - 1);
-        otpDigits[nextIndex].focus();
-      });
-    });
-
-    function getOtpCode() {
-      return otpDigits.map((el) => el.value).join("");
-    }
-
     function setStatus(text) {
       document.getElementById("statusBox").textContent = text;
     }
-
-    function showOtpBox() {
-      const otpBox = document.getElementById("otpBox");
-      otpBox.classList.remove("hidden");
-      otpBox.style.display = "block";
-      otpDigits.forEach((el) => (el.value = ""));
-      otpDigits[0].focus();
-    }
-
     document.getElementById("signupForm").addEventListener("submit", async (e) => {
       e.preventDefault();
 
@@ -214,14 +136,13 @@
         setStatus("Sahi email aur kam az kam 6 characters ka password likhein.");
         return;
       }
-
       btn.disabled = true;
-      setStatus("Sending 6-digit verification code...");
+      setStatus("Creating account...");
 
-      const { error } = await sb.auth.signInWithOtp({
+      const { data, error } = await sb.auth.signUp({
         email,
+        password,
         options: {
-          shouldCreateUser: true,
           data: { full_name: fullName }
         }
       });
@@ -229,10 +150,11 @@
       btn.disabled = false;
 
       if (error) {
-        setStatus("Sign up error: " + error.message);
+        setStatus(error.message || "Account create karne mein masla aaya.");
         return;
       }
 
+      setStatus("Account successfully create ho gaya!");
       pendingEmail = email;
       pendingFullName = fullName;
       pendingPassword = password;
