@@ -31,27 +31,6 @@
       font-size: 16px;
       box-sizing: border-box;
     }
-    .otp-boxes {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 10px;
-      margin-bottom: 6px;
-    }
-    .otp-digit {
-      width: 46px;
-      height: 52px;
-      text-align: center;
-      font-size: 22px;
-      font-weight: 700;
-      border: 1.5px solid #94a3b8;
-      border-radius: 8px;
-      box-sizing: border-box;
-    }
-    .otp-digit:focus {
-      outline: none;
-      border-color: #2563eb;
-    }
     .auth-box button {
       width: 100%;
       margin-top: 14px;
@@ -109,7 +88,7 @@
         required
       />
 
-           <button id="sendCodeBtn" type="submit">
+      <button id="sendCodeBtn" type="submit">
         Create Account
       </button>
     </form>
@@ -155,83 +134,7 @@
       }
 
       setStatus("Account successfully create ho gaya!");
-      pendingEmail = email;
-      pendingFullName = fullName;
-      pendingPassword = password;
-      showOtpBox();
-      setStatus(`6-digit code ${email} par bhej diya gaya hai. Email se copy karke upar 6 boxes mein paste karein.`);
     });
-
-    async function verifyEmailOtp() {
-      const token = getOtpCode().trim();
-      const verifyBtn = document.getElementById("verifyOtpBtn");
-
-      if (!pendingEmail) {
-        setStatus("Pehle sign up form se email aur 6-digit code bhejein.");
-        return;
-      }
-
-      if (!/^\d{6}$/.test(token)) {
-        setStatus("Please enter a valid 6-digit code (all 6 boxes).");
-        return;
-      }
-
-      verifyBtn.disabled = true;
-      setStatus("Verifying 6-digit code...");
-
-      const { data, error } = await sb.auth.verifyOtp({
-        email: pendingEmail,
-        token,
-        type: "email"
-      });
-
-      verifyBtn.disabled = false;
-
-      if (error) {
-        setStatus("Verification failed: " + error.message);
-        return;
-      }
-
-      if (data.user) {
-        const updates = {};
-        if (pendingFullName) updates.data = { full_name: pendingFullName };
-        if (pendingPassword) updates.password = pendingPassword;
-        if (Object.keys(updates).length > 0) {
-          await sb.auth.updateUser(updates).catch(() => {});
-        }
-      }
-
-      setStatus("Email verified! Redirecting to dashboard...");
-      window.location.href = "dashboard.html";
-    }
-
-    async function resendOtp() {
-      if (!pendingEmail) {
-        setStatus("Pehle sign up form submit karein.");
-        return;
-      }
-
-      const resendBtn = document.getElementById("resendOtpBtn");
-      resendBtn.disabled = true;
-      setStatus("Resending 6-digit code...");
-
-      const { error } = await sb.auth.signInWithOtp({
-        email: pendingEmail,
-        options: {
-          shouldCreateUser: true,
-          data: { full_name: pendingFullName }
-        }
-      });
-
-      resendBtn.disabled = false;
-
-      if (error) {
-        setStatus("Resend failed: " + error.message);
-        return;
-      }
-
-      setStatus(`New 6-digit code sent to ${pendingEmail}.`);
-    }
   </script>
   <script src="app.js"></script>
   <script type="module" src="auth.js"></script>
