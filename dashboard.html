@@ -230,7 +230,8 @@
       const { data } = await client
         .from("business_knowledge")
         .select("*")
-        .eq("user_id", currentUser.id)
+        .eq("owner_user_id", currentUser.id)
+        .limit(1)
         .maybeSingle();
 
       if (!data) return;
@@ -292,7 +293,7 @@
       }
 
       const payload = {
-        user_id: currentUser.id,
+        owner_user_id: currentUser.id,
         hotel_name: hotelName,
         city,
         check_in: checkIn,
@@ -304,7 +305,7 @@
 
       const { error } = await client
         .from("business_knowledge")
-        .upsert(payload, { onConflict: "user_id" });
+        .upsert(payload, { onConflict: "owner_user_id" });
 
       if (error) {
         if (statusEl) {
