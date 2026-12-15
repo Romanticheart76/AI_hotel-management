@@ -88,7 +88,41 @@
     let currentUser = null;
     let hasActiveSubscription = false;
     let activePlanName = "";
+    let userHotelId = null;
     let loadedKeys = [];
+
+    function normalizeStatus(val) {
+      return String(val || "").trim().toLowerCase();
+    }
+
+    async function fetchUserHotelId() {
+      if (!currentUser) return null;
+
+      let { data, error } = await sb
+        .from("hotels")
+        .select("id")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: true })
+        .limit(1);
+
+      if (!error && Array.isArray(data) && data.length > 0 && data[0].id) {
+        userHotelId = String(data[0].id).trim();
+        return userHotelId;
+      }
+
+      const fallback = await sb
+        .from("hotels")
+        .select("id")
+        .eq("owner_id", currentUser.id)
+        .limit(1);
+
+      if (!fallback.error && Array.isArray(fallback.data) && fallback.data.length > 0 && fallback.data[0].id) {
+        userHotelId = String(fallback.data[0].id).trim();
+        return userHotelId;
+      }
+
+      return userHotelId;
+    }
 
     async function initApiPage() {
       const { data: { session } } = await sb.auth.getSession();
@@ -104,7 +138,7 @@
       }
 
       statusEl.textContent = `Signed in as ${currentUser.email}`;
-      await checkActiveSubscription();
+      await Promise.all([checkActiveSubscription(), fetchUserHotelId()]);
       await loadKeys();
     }
 
@@ -129,7 +163,7 @@
 
       hasActiveSubscription = Array.isArray(data) && data.length > 0;
       if (hasActiveSubscription) {
-        activePlanName = String(data[0].plan || "active");
+        activePlanName = String(data[0].plan || "active").trim();
         subEl.innerHTML = `Subscription Status: <span class="badge-active">Active (${activePlanName})</span> — New API keys activate immediately.`;
       } else {
         activePlanName = "";
@@ -143,22 +177,28 @@
         return;
       }
 
-      // Fresh check before creating key
-      await checkActiveSubscription();
+      // Fresh check before creating key + auto fetch hotel_id
+      await Promise.all([checkActiveSubscription(), fetchUserHotelId()]);
 
       const generatedKey = "hm_live_" + crypto.randomUUID().replace(/-/g, "");
       const initialStatus = hasActiveSubscription ? "active" : "pending_verification";
 
+      const insertPayload = {
+        owner_id: currentUser.id,
+        api_key: generatedKey,
+        plan,
+        monthly_quota: quota,
+        requests_used: 0,
+        status: initialStatus
+      };
+
+      if (userHotelId) {
+        insertPayload.hotel_id = userHotelId;
+      }
+
       const { data, error } = await sb
         .from("hotel_api_keys")
-        .insert({
-          owner_id: currentUser.id,
-          api_key: generatedKey,
-          plan,
-          monthly_quota: quota,
-          requests_used: 0,
-          status: initialStatus
-        })
+        .insert(insertPayload)
         .select()
         .single();
 
@@ -192,16 +232,35 @@
 
       loadedKeys = data || [];
 
-      // Agar subscription active hai aur koi key abhi pending_verification par atki ho to usay bhi active kar dein
-      if (hasActiveSubscription && loadedKeys.some(k => k.status === "pending_verification")) {
-        await sb
-          .from("hotel_api_keys")
-          .update({ status: "active" })
-          .eq("owner_id", currentUser.id)
-          .eq("status", "pending_verification");
+      if (hasActiveSubscription) {
+        const hasPending = loadedKeys.some(
+          k => normalizeStatus(k.status) === "pending_verification"
+        );
+        if (hasPending) {
+          await sb
+            .from("hotel_api_keys")
+            .update({ status: "active" })
+            .eq("owner_id", currentUser.id)
+            .eq("status", "pending_verification");
+        }
+
+        if (userHotelId) {
+          const keysMissingHotel = loadedKeys.filter(
+            k => normalizeStatus(k.status) === "active" && !k.hotel_id
+          );
+          for (const k of keysMissingHotel) {
+            await sb
+              .from("hotel_api_keys")
+              .update({ hotel_id: userHotelId })
+              .eq("id", k.id);
+            k.hotel_id = userHotelId;
+          }
+        }
 
         loadedKeys = loadedKeys.map(k =>
-          k.status === "pending_verification" ? { ...k, status: "active" } : k
+          normalizeStatus(k.status) === "pending_verification"
+            ? { ...k, status: "active", hotel_id: k.hotel_id || userHotelId }
+            : k
         );
       }
 
@@ -211,12 +270,13 @@
       }
 
       listEl.innerHTML = loadedKeys.map(k => {
-        const isActive = k.status === "active";
+        const cleanStatus = normalizeStatus(k.status);
+        const isActive = cleanStatus === "active";
         const statusClass = isActive ? "badge-active" : "badge-pending";
         return `
           <div class="card">
             <div><strong>Key:</strong> <code>${k.api_key}</code></div>
-            <div><strong>Plan:</strong> ${k.plan} | <strong>Status:</strong> <span class="${statusClass}">${k.status}</span></div>
+            <div><strong>Plan:</strong> ${k.plan} | <strong>Status:</strong> <span class="${statusClass}">${cleanStatus}</span></div>
             <div><strong>Usage:</strong> ${k.requests_used} / ${k.monthly_quota}</div>
             <div style="margin-top:8px;">
               ${
@@ -231,7 +291,7 @@
     }
 
     function useKeyForTest(key) {
-      document.getElementById("testApiKey").value = key;
+      document.getElementById("testApiKey").value = String(key || "").trim();
     }
 
     async function testEndpoint() {
@@ -245,9 +305,11 @@
         return;
       }
 
-      const matchedKey = loadedKeys.find(k => k.api_key === apiKey);
-      if (matchedKey && matchedKey.status !== "active") {
-        outEl.textContent = `Key status is "${matchedKey.status}". Please complete USDT (TRC20) payment and activation before using this API key.`;
+      const matchedKey = loadedKeys.find(
+        k => String(k.api_key || "").trim() === apiKey
+      );
+      if (matchedKey && normalizeStatus(matchedKey.status) !== "active") {
+        outEl.textContent = `Key status is "${normalizeStatus(matchedKey.status)}". Please complete USDT (TRC20) payment and activation before using this API key.`;
         return;
       }
 
