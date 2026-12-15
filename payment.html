@@ -173,6 +173,10 @@
       font-weight: 700;
       cursor: pointer;
     }
+    .action-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
     .approve-btn {
       background: #0f766e;
       color: #ffffff;
@@ -276,31 +280,37 @@
     <section class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
         <h3>Subscription &amp; TxID Verification Queue</h3>
-        <button class="action-btn" type="button" onclick="loadSubscriptions()">Refresh List</button>
+        <button id="refreshQueueBtn" class="action-btn" type="button">Refresh List</button>
       </div>
+      <div id="queueMeta" class="muted" style="margin-top:6px;">Ready</div>
       <div id="subscriptionsList" class="muted">Loading subscription records...</div>
     </section>
   </main>
 
   <script src="app.js"></script>
   <script>
-   const HOTEL_ID = "75bd57a3-cef8-489d-9c22-4d535eddd7c7";
-  const TRC20_WALLET = "TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs";
-      const SUPABASE_URL =
-      window.SUPABASE_URL ||
-      (typeof CONFIG !== "undefined" ? CONFIG.SUPABASE_URL : "");
-    const SUPABASE_ANON_KEY =
-      window.SUPABASE_ANON_KEY ||
-      window.SUPABASE_KEY ||
-      (typeof CONFIG !== "undefined" ? CONFIG.SUPABASE_ANON_KEY : "");
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  let currentUser = null;
+    const HOTEL_ID = "75bd57a3-cef8-489d-9c22-4d535eddd7c7";
+    const TRC20_WALLET = "TWy46mE6cjNzwZCd3aDWFFUH4w18sEwxSs";
+    const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA";
+
+    const sb =
+      window.supabaseClient ||
+      window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentUser = null;
+
     function isValidTronHash(hash) {
       return /^[A-Fa-f0-9]{64}$/.test(String(hash || "").trim());
     }
 
     function setStatus(msg) {
       document.getElementById("paymentStatus").textContent = msg;
+    }
+
+    function setQueueMeta(msg) {
+      const meta = document.getElementById("queueMeta");
+      if (meta) meta.textContent = msg;
     }
 
     function getPlanSelection() {
@@ -341,14 +351,99 @@
       window.location.href = "login.html";
     }
 
-    async function initPage() {
-      applyUrlPlan();
-      const { data: { session } } = await sb.auth.getSession();
-      currentUser = session?.user || null;
-      document.getElementById("authInfo").textContent = currentUser
-        ? `Signed in as ${currentUser.email}`
-        : "Not signed in. Sign in to link payments and manage subscriptions.";
+    async function loadSubscriptions() {
+      const container = document.getElementById("subscriptionsList");
+      const refreshBtn = document.getElementById("refreshQueueBtn");
+
+      if (refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = "Refreshing...";
+      }
+      setQueueMeta("Syncing queue from Supabase...");
+      container.textContent = "Refreshing subscription records...";
+
+      try {
+        const { data, error } = await sb
+          .from("subscriptions")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(10);
+
+        if (error) {
+          container.textContent = "Could not load subscriptions: " + error.message;
+          setQueueMeta("Error: " + error.message);
+          return;
+        }
+
+        if (!data || data.length === 0) {
+          container.textContent = "No subscription payments recorded yet.";
+          setQueueMeta("0 records");
+          return;
+        }
+
+        container.innerHTML = data.map((row) => {
+          const computedStatus = isValidTronHash(row.tx_hash)
+            ? (row.status === "rejected" ? "rejected" : "active")
+            : (row.status || "pending_verification");
+
+          return `
+            <div class="sub-item">
+              <div><strong>Plan:</strong> ${(row.plan || "").toUpperCase()} ($${row.monthly_price_usd || ""} / mo) | <strong>Status:</strong> ${computedStatus}</div>
+              <div><strong>Sent:</strong> ${row.sent_amount_usdt || ""} USDT (${row.network || "TRC20"})</div>
+              <div><strong>TxID:</strong> <code class="inline">${row.tx_hash || ""}</code></div>
+              <div class="sub-btns">
+                <button class="approve-btn" type="button" onclick="updateSubStatus('${row.id}', 'active', '${row.api_key_id || ""}')">Mark Active</button>
+                <button class="action-btn" type="button" onclick="updateSubStatus('${row.id}', 'rejected', '${row.api_key_id || ""}')">Reject</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        setQueueMeta(`Updated (${data.length} records)`);
+      } catch (err) {
+        const msg = err?.message || "Unexpected error";
+        container.textContent = "Could not load subscriptions: " + msg;
+        setQueueMeta("Error: " + msg);
+      } finally {
+        if (refreshBtn) {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = "Refresh List";
+        }
+      }
+    }
+
+    async function updateSubStatus(subId, newStatus, apiKeyId) {
+      const { error } = await sb
+        .from("subscriptions")
+        .update({ status: newStatus })
+        .eq("id", subId);
+
+      if (error) {
+        setStatus("Status update failed: " + error.message);
+        return;
+      }
+
+      if (apiKeyId) {
+        const keyStatus = newStatus === "active" ? "active" : "suspended";
+        await sb
+          .from("hotel_api_keys")
+          .update({ status: keyStatus })
+          .eq("id", apiKeyId);
+      }
+
+      setStatus(`Subscription ${subId} updated to: ${newStatus}`);
       loadSubscriptions();
+    }
+
+    window.loadSubscriptions = loadSubscriptions;
+    window.updateSubStatus = updateSubStatus;
+
+    const refreshBtnEl = document.getElementById("refreshQueueBtn");
+    if (refreshBtnEl) {
+      refreshBtnEl.addEventListener("click", (e) => {
+        e.preventDefault();
+        loadSubscriptions();
+      });
     }
 
     document.getElementById("paymentForm").addEventListener("submit", async (e) => {
@@ -429,63 +524,13 @@
       loadSubscriptions();
     });
 
-    async function loadSubscriptions() {
-      const container = document.getElementById("subscriptionsList");
-      const { data, error } = await sb
-        .from("subscriptions")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(10);
-
-      if (error) {
-        container.textContent = "Could not load subscriptions: " + error.message;
-        return;
-      }
-
-      if (!data || data.length === 0) {
-        container.textContent = "No subscription payments recorded yet.";
-        return;
-      }
-
-      container.innerHTML = data.map((row) => {
-        const computedStatus = isValidTronHash(row.tx_hash)
-          ? (row.status === "rejected" ? "rejected" : "active")
-          : (row.status || "pending_verification");
-
-        return `
-          <div class="sub-item">
-            <div><strong>Plan:</strong> ${(row.plan || "").toUpperCase()} ($${row.monthly_price_usd || ""} / mo) | <strong>Status:</strong> ${computedStatus}</div>
-            <div><strong>Sent:</strong> ${row.sent_amount_usdt || ""} USDT (${row.network || "TRC20"})</div>
-            <div><strong>TxID:</strong> <code class="inline">${row.tx_hash || ""}</code></div>
-            <div class="sub-btns">
-              <button class="approve-btn" type="button" onclick="updateSubStatus('${row.id}', 'active', '${row.api_key_id || ""}')">Mark Active</button>
-              <button class="action-btn" type="button" onclick="updateSubStatus('${row.id}', 'rejected', '${row.api_key_id || ""}')">Reject</button>
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    async function updateSubStatus(subId, newStatus, apiKeyId) {
-      const { error } = await sb
-        .from("subscriptions")
-        .update({ status: newStatus })
-        .eq("id", subId);
-
-      if (error) {
-        setStatus("Status update failed: " + error.message);
-        return;
-      }
-
-      if (apiKeyId) {
-        const keyStatus = newStatus === "active" ? "active" : "suspended";
-        await sb
-          .from("hotel_api_keys")
-          .update({ status: keyStatus })
-          .eq("id", apiKeyId);
-      }
-
-      setStatus(`Subscription ${subId} updated to: ${newStatus}`);
+    async function initPage() {
+      applyUrlPlan();
+      const { data: { session } } = await sb.auth.getSession();
+      currentUser = session?.user || null;
+      document.getElementById("authInfo").textContent = currentUser
+        ? `Signed in as ${currentUser.email}`
+        : "Not signed in. Sign in to link payments and manage subscriptions.";
       loadSubscriptions();
     }
 
