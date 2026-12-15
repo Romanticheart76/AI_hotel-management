@@ -33,7 +33,7 @@
     <h2>Hotel Manager API Keys</h2>
     <p class="muted" id="authStatus">Checking session...</p>
     <p class="muted" id="subStatus">Checking subscription status...</p>
-    <p class="muted">Normal users can sign up and chat/book hotels via AI directly. Hotel managers must complete USDT (TRC20) payment to activate API keys and store hotel info.</p>
+    <p class="muted">Normal users can sign up and chat/book hotels via AI directly. Hotel managers with an active USDT (TRC20) subscription get instant active API keys.</p>
     <div class="plans">
       <div class="card">
         <strong>Starter Plan</strong> — 1,000 requests/month (`hotel_data` + `ai_chat` via `gemini-3.5-flash-lite`)
@@ -46,6 +46,13 @@
         <strong>Pro Plan</strong> — 10,000 requests/month (`hotel_data` + `ai_chat` via `gemini-3.5-flash-lite`)
         <div style="margin-top:10px;">
           <button onclick="requestKey('pro', 10000)">Request Pro Key</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>Enterprise Plan</strong> — 100,000 requests/month (`hotel_data` + `ai_chat` via `gemini-3.5-flash-lite`)
+        <div style="margin-top:10px;">
+          <button onclick="requestKey('enterprise', 100000)">Request Enterprise Key</button>
         </div>
       </div>
     </div>
@@ -70,18 +77,17 @@
 
   <script src="app.js"></script>
   <script>
-    const SUPABASE_URL =
-      window.SUPABASE_URL ||
-      (typeof CONFIG !== "undefined" ? CONFIG.SUPABASE_URL : "");
-    const SUPABASE_ANON_KEY =
-      window.SUPABASE_ANON_KEY ||
-      window.SUPABASE_KEY ||
-      (typeof CONFIG !== "undefined" ? CONFIG.SUPABASE_ANON_KEY : "");
+    const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA";
     const API_ENDPOINT = `${SUPABASE_URL}/functions/v1/hotel-manager-api`;
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const sb =
+      window.supabaseClient ||
+      window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let currentUser = null;
     let hasActiveSubscription = false;
+    let activePlanName = "";
     let loadedKeys = [];
 
     async function initApiPage() {
@@ -116,21 +122,32 @@
 
       if (error) {
         hasActiveSubscription = false;
+        activePlanName = "";
         subEl.textContent = "Subscription check: Unable to verify active plan right now.";
         return;
       }
 
       hasActiveSubscription = Array.isArray(data) && data.length > 0;
       if (hasActiveSubscription) {
-        subEl.innerHTML = `Subscription Status: <span class="badge-active">Active (${data[0].plan})</span>`;
+        activePlanName = String(data[0].plan || "active");
+        subEl.innerHTML = `Subscription Status: <span class="badge-active">Active (${activePlanName})</span> — New API keys activate immediately.`;
       } else {
+        activePlanName = "";
         subEl.innerHTML = `Subscription Status: <span class="badge-pending">No active plan</span> — Select a plan and complete TRC20 payment on Payment page to activate.`;
       }
     }
 
     async function requestKey(plan, quota) {
-      if (!currentUser) return alert("Please sign in first.");
+      if (!currentUser) {
+        alert("Please sign in first.");
+        return;
+      }
+
+      // Fresh check before creating key
+      await checkActiveSubscription();
+
       const generatedKey = "hm_live_" + crypto.randomUUID().replace(/-/g, "");
+      const initialStatus = hasActiveSubscription ? "active" : "pending_verification";
 
       const { data, error } = await sb
         .from("hotel_api_keys")
@@ -140,13 +157,20 @@
           plan,
           monthly_quota: quota,
           requests_used: 0,
-          status: "pending_verification"
+          status: initialStatus
         })
         .select()
         .single();
 
       if (error) {
         alert("Error creating key: " + error.message);
+        return;
+      }
+
+      if (hasActiveSubscription) {
+        await loadKeys();
+        useKeyForTest(data.api_key);
+        alert(`Active ${plan.toUpperCase()} API key generated and ready to use!`);
         return;
       }
 
@@ -167,6 +191,19 @@
       }
 
       loadedKeys = data || [];
+
+      // Agar subscription active hai aur koi key abhi pending_verification par atki ho to usay bhi active kar dein
+      if (hasActiveSubscription && loadedKeys.some(k => k.status === "pending_verification")) {
+        await sb
+          .from("hotel_api_keys")
+          .update({ status: "active" })
+          .eq("owner_id", currentUser.id)
+          .eq("status", "pending_verification");
+
+        loadedKeys = loadedKeys.map(k =>
+          k.status === "pending_verification" ? { ...k, status: "active" } : k
+        );
+      }
 
       if (loadedKeys.length === 0) {
         listEl.textContent = "No API keys yet. Select a plan above to generate one.";
@@ -232,6 +269,10 @@
       const json = await res.json().catch(() => ({}));
       outEl.textContent = JSON.stringify({ status: res.status, data: json }, null, 2);
     }
+
+    window.requestKey = requestKey;
+    window.useKeyForTest = useKeyForTest;
+    window.testEndpoint = testEndpoint;
 
     initApiPage();
   </script>
