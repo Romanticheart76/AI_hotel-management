@@ -12,7 +12,6 @@
     <nav>
       <a href="index.html">Home</a>
       <a href="hotels.html">Hotels</a>
-
       <a href="dashboard.html" aria-current="page">Dashboard</a>
       <a href="subscription.html">Subscription</a>
       <a href="ai-lab.html">AI Lab</a>
@@ -26,6 +25,7 @@
     <section class="hero">
       <h1>Hotel Manager Dashboard</h1>
       <p>Apne hotel ka AI knowledge base set karein aur live guest bookings monitor karein.</p>
+      <p id="manager-access-banner" style="margin-top: 8px; font-weight: 600;"></p>
     </section>
 
     <!-- Live KPIs -->
@@ -55,6 +55,9 @@
     <section id="hotel-config-section" style="margin-top: 24px; padding: 16px; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px;">
       <h2>Hotel Configuration (AI Agent Knowledge)</h2>
       <p>Jo details aap yahan save karein ge, AI Agent unhi rates, timings aur rules ke mutabiq guests se baat kare ga.</p>
+      <div id="subscription-lock-notice" style="margin-top: 10px; padding: 10px; border-radius: 8px; background: rgba(232,184,74,0.12); border: 1px solid rgba(232,184,74,0.4);">
+        Checking manager subscription status...
+      </div>
 
       <form id="hotel-config-form" style="display: grid; gap: 12px; margin-top: 12px;">
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
@@ -81,12 +84,12 @@
 
         <div>
           <label for="cfg-rooms">Rooms &amp; Rates (JSON)</label>
-          <textarea id="cfg-rooms" rows="5" required style="width: 100%; padding: 8px; font-family: monospace;"></textarea>
+          <textarea id="cfg-rooms" rows="5" required placeholder='[{"type":"Deluxe","price":120,"available":5}]' style="width: 100%; padding: 8px; font-family: monospace;"></textarea>
         </div>
 
         <div>
           <label for="cfg-policies">Hotel Policies</label>
-          <textarea id="cfg-policies" rows="2" required style="width: 100%; padding: 8px;"></textarea>
+          <textarea id="cfg-policies" rows="2" required placeholder="Check-in ID required. Free cancellation up to 24 hours." style="width: 100%; padding: 8px;"></textarea>
         </div>
 
         <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
@@ -131,14 +134,191 @@
     import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
     const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
-    const activeAnonKey =
-      window.SUPABASE_ANON_KEY ||
-      window.__SUPABASE_ANON_KEY__ ||
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA";
 
     const sb =
       window.supabaseClient ||
-      (activeAnonKey ? createClient(SUPABASE_URL, activeAnonKey) : null);
+      createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentUser = null;
+    let canStoreHotelData = false;
+
+    function getClient() {
+      return window.supabaseClient || sb;
+    }
+
+    function setManagerFormEnabled(enabled, messageHtml) {
+      canStoreHotelData = enabled;
+      const noticeEl = document.getElementById("subscription-lock-notice");
+      const bannerEl = document.getElementById("manager-access-banner");
+      const saveBtn = document.getElementById("save-hotel-btn");
+      const fields = document.querySelectorAll(
+        "#hotel-config-form input, #hotel-config-form textarea"
+      );
+
+      if (noticeEl && messageHtml) {
+        noticeEl.innerHTML = messageHtml;
+      }
+      if (bannerEl) {
+        bannerEl.textContent = enabled
+          ? "Active Manager Subscription Verified — You can store and update hotel data."
+          : "User / Guest Mode — Sign up users can chat & book via AI; active USDT subscription is required to store hotel info.";
+      }
+      if (saveBtn) {
+        saveBtn.disabled = !enabled;
+      }
+      fields.forEach((el) => {
+        el.disabled = !enabled;
+      });
+    }
+
+    async function verifyManagerSubscription() {
+      const client = getClient();
+      if (!client) {
+        setManagerFormEnabled(
+          false,
+          "Supabase client initialize nahi ho saka."
+        );
+        return;
+      }
+
+      const { data: { session } } = await client.auth.getSession();
+      currentUser = session?.user || null;
+
+      if (!currentUser) {
+        setManagerFormEnabled(
+          false,
+          'Aap abhi signed in nahi hain. Normal user AI chat/booking kar sakta hai; hotel info store karne ke liye sign in aur <a href="subscription.html">active USDT subscription</a> zaroori hai.'
+        );
+        return;
+      }
+
+      const { data, error } = await client
+        .from("subscriptions")
+        .select("id, plan, status, created_at")
+        .eq("user_id", currentUser.id)
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(1);
+
+      if (error) {
+        setManagerFormEnabled(
+          false,
+          `Subscription verify karte waqt error aaya: ${error.message}`
+        );
+        return;
+      }
+
+      if (Array.isArray(data) && data.length > 0) {
+        setManagerFormEnabled(
+          true,
+          `Active Plan: <strong>${String(data[0].plan || "active").toUpperCase()}</strong> — Hotel configuration save karna enabled hai.`
+        );
+        await loadSavedHotelConfig();
+      } else {
+        setManagerFormEnabled(
+          false,
+          'Aapke account par koi <strong>active</strong> subscription nahi hai. Hotel ki information store karne ke liye pehle <a href="subscription.html">Plan Select Karein</a> aur <a href="payment.html">USDT (TRC20) Payment</a> complete karein.'
+        );
+      }
+    }
+
+    async function loadSavedHotelConfig() {
+      const client = getClient();
+      if (!client || !currentUser) return;
+
+      const { data } = await client
+        .from("business_knowledge")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+
+      if (!data) return;
+
+      const nameEl = document.getElementById("cfg-hotel-name");
+      const cityEl = document.getElementById("cfg-city");
+      const checkinEl = document.getElementById("cfg-checkin");
+      const checkoutEl = document.getElementById("cfg-checkout");
+      const roomsEl = document.getElementById("cfg-rooms");
+      const policiesEl = document.getElementById("cfg-policies");
+
+      if (nameEl && data.hotel_name) nameEl.value = data.hotel_name;
+      if (cityEl && data.city) cityEl.value = data.city;
+      if (checkinEl && data.check_in) checkinEl.value = data.check_in;
+      if (checkoutEl && data.check_out) checkoutEl.value = data.check_out;
+      if (roomsEl && data.rooms) {
+        roomsEl.value =
+          typeof data.rooms === "string"
+            ? data.rooms
+            : JSON.stringify(data.rooms, null, 2);
+      }
+      if (policiesEl && data.policies) policiesEl.value = data.policies;
+    }
+
+    async function handleSaveHotelConfig(e) {
+      e.preventDefault();
+      const statusEl = document.getElementById("hotel-save-status");
+      const client = getClient();
+
+      if (!currentUser || !canStoreHotelData) {
+        if (statusEl) {
+          statusEl.style.color = "#dc2626";
+          statusEl.textContent = "Active USDT subscription ke baghair hotel data store nahi ho sakta.";
+        }
+        return;
+      }
+
+      const hotelName = document.getElementById("cfg-hotel-name")?.value.trim() || "";
+      const city = document.getElementById("cfg-city")?.value.trim() || "";
+      const checkIn = document.getElementById("cfg-checkin")?.value.trim() || "14:00";
+      const checkOut = document.getElementById("cfg-checkout")?.value.trim() || "12:00";
+      const roomsRaw = document.getElementById("cfg-rooms")?.value.trim() || "";
+      const policies = document.getElementById("cfg-policies")?.value.trim() || "";
+
+      let parsedRooms = roomsRaw;
+      try {
+        parsedRooms = JSON.parse(roomsRaw);
+      } catch (_) {
+        if (statusEl) {
+          statusEl.style.color = "#dc2626";
+          statusEl.textContent = "Rooms & Rates valid JSON format mein likhein.";
+        }
+        return;
+      }
+
+      if (statusEl) {
+        statusEl.style.color = "#eab308";
+        statusEl.textContent = "Saving hotel settings...";
+      }
+
+      const payload = {
+        user_id: currentUser.id,
+        hotel_name: hotelName,
+        city,
+        check_in: checkIn,
+        check_out: checkOut,
+        rooms: parsedRooms,
+        policies,
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await client
+        .from("business_knowledge")
+        .upsert(payload, { onConflict: "user_id" });
+
+      if (error) {
+        if (statusEl) {
+          statusEl.style.color = "#dc2626";
+          statusEl.textContent = "Save error: " + error.message;
+        }
+        return;
+      }
+
+      if (statusEl) {
+        statusEl.style.color = "#16a34a";
+        statusEl.textContent = "Hotel settings save ho gayin!";
+      }
+    }
 
     function setRefreshStatus(message, isError = false) {
       let statusEl = document.getElementById("refresh-live-status");
@@ -209,7 +389,9 @@
 
       const bookingsEl = document.getElementById("kpi-total-bookings");
       const nightsEl = document.getElementById("kpi-total-nights");
-      const revenueEl = document.getElementById("kpi-confirmed-revenue");
+      const revenueEl =
+        document.getElementById("kpi-total-revenue") ||
+        document.getElementById("kpi-confirmed-revenue");
 
       if (bookingsEl) bookingsEl.textContent = String(totalBookings);
       if (nightsEl) nightsEl.textContent = String(totalNights);
@@ -225,7 +407,7 @@
       setRefreshStatus("Syncing with Supabase...");
 
       try {
-        const client = window.supabaseClient || sb;
+        const client = getClient();
         if (!client) {
           throw new Error("Supabase client not initialized");
         }
@@ -265,16 +447,23 @@
       });
     }
 
+    const configForm = document.getElementById("hotel-config-form");
+    if (configForm) {
+      configForm.addEventListener("submit", handleSaveHotelConfig);
+    }
+
     window.refreshLiveData = refreshLiveData;
 
-    document.addEventListener("DOMContentLoaded", () => {
-      refreshLiveData();
-    });
+    async function initDashboard() {
+      await verifyManagerSubscription();
+      await refreshLiveData();
+    }
 
     if (document.readyState !== "loading") {
-      refreshLiveData();
+      initDashboard();
+    } else {
+      document.addEventListener("DOMContentLoaded", initDashboard);
     }
   </script>
 </body>
 </html>
-  
