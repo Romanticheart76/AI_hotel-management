@@ -380,10 +380,207 @@ serve(async (req) => {
         `AI Instructions: ${hotel.ai_instructions ?? ""}`
       : `Business ID: ${resolvedBusinessId}, Hotel Name: AI Hotel Flagship, City: Lahore, Standard Room: $120/night, Deluxe Room: $180/night.`;
 
-    const mergedHistory = [
+        const mergedHistory = [
       ...restoredMessages.slice(-6).map((m) => ({
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: String(m.content ?? "") }],
       })),
       ...incomingHistory.map((h: { role?: string; content?: string; text?: string }) => ({
-        role: h?.role === "assistant" |
+        role: h?.role === "assistant" || h?.role === "model" ? "model" : "user",
+        parts: [{ text: String(h?.content ?? h?.text ?? "") }],
+      })),
+      {
+        role: "user",
+        parts: [{ text: message }],
+      },
+    ];
+    const managerInstruction = isHotelManager
+      ? `\nMANAGER MODE ACTIVE: The user has an active subscription and Manager account. If they share or update hotel details (name, city, rooms, rates, check-in/out timings, amenities, policies), include a JSON block at the very end in this exact format:\n` +
+        `<HOTEL_SAVE>{"name":"...","city":"...","rooms":"...","rates":"...","timings":"...","amenities":"...","note":"..."}</HOTEL_SAVE>\n` +
+        `Only include keys actually mentioned by the manager, and confirm clearly what was saved.`
+      : `\nNO ACTIVE SUBSCRIPTION / GUEST MODE: Answer only from the hotel info, stored knowledge, and bookings below. Do not allow hotel info changes or manager actions.`;
+
+    const systemInstruction =
+      `You are a helpful AI assistant for the hotel below.\n` +
+      `Tag context: ${TAG_JASON}\n` +
+      `Business ID: ${resolvedBusinessId}\n` +
+      `Is Manager: ${isHotelManager ? "Yes" : "No"}\n` +
+      `Has Active Subscription: ${hasActiveSubscription ? "Yes" : "No"}\n` +
+      `${managerInstruction}\n\n` +
+      `${hotelContext}\n\n` +
+      `Stored Business Knowledge:\n${knowledgeText}\n\n` +
+      `Bookings Info:\n${bookingsText}`;
+
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: mergedHistory,
+        }),
+      },
+    );
+
+    const geminiJson = await geminiRes.json();
+    let reply =
+      geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
+      (geminiJson?.error?.message
+        ? `Gemini API Error (${GEMINI_MODEL}): ${geminiJson.error.message}`
+        : "Sorry, I could not generate a response right now.");
+
+    if (isHotelManager && hasActiveSubscription && loggedInUserId && reply.includes("<HOTEL_SAVE>")) {
+      const match = reply.match(/<HOTEL_SAVE>([\s\S]*?)<\/HOTEL_SAVE>/);
+      if (match && match[1]) {
+        try {
+          const parsed = JSON.parse(match[1].trim());
+          const hotelUpdatePayload: Record<string, unknown> = {};
+          if (typeof parsed.name === "string" && parsed.name.trim()) hotelUpdatePayload.name = parsed.name.trim();
+          if (typeof parsed.city === "string" && parsed.city.trim()) hotelUpdatePayload.city = parsed.city.trim();
+
+          const extraNotes: string[] = [];
+          if (typeof parsed.rooms === "string" && parsed.rooms.trim()) extraNotes.push(`Rooms: ${parsed.rooms.trim()}`);
+          if (typeof parsed.rates === "string" && parsed.rates.trim()) extraNotes.push(`Rates: ${parsed.rates.trim()}`);
+          if (typeof parsed.timings === "string" && parsed.timings.trim()) extraNotes.push(`Timings: ${parsed.timings.trim()}`);
+          if (typeof parsed.amenities === "string" && parsed.amenities.trim()) extraNotes.push(`Amenities: ${parsed.amenities.trim()}`);
+          if (typeof parsed.note === "string" && parsed.note.trim()) extraNotes.push(parsed.note.trim());
+
+          if (extraNotes.length > 0) {
+            const existingInst = String(hotel?.ai_instructions ?? "").trim();
+            hotelUpdatePayload.ai_instructions = existingInst
+              ? `${existingInst}\n${extraNotes.join(" | ")}`
+              : extraNotes.join(" | ");
+          }
+
+          if (hotel?.id && Object.keys(hotelUpdatePayload).length > 0) {
+            const { data: updatedHotel } = await safeUpdateByEqWithFallback(
+              adminClient,
+              "hotels",
+              "id",
+              hotel.id,
+              [
+                hotelUpdatePayload,
+                {
+                  ...(hotelUpdatePayload.name ? { name: hotelUpdatePayload.name } : {}),
+                  ...(hotelUpdatePayload.city ? { city: hotelUpdatePayload.city } : {}),
+                },
+              ],
+            );
+            if (updatedHotel) hotel = updatedHotel;
+          } else if (!hotel && (hotelUpdatePayload.name || hotelUpdatePayload.city || extraNotes.length > 0)) {
+            const { data: createdHotel } = await safeInsertWithFallback(adminClient, "hotels", [
+              {
+                name: String(hotelUpdatePayload.name ?? "My Hotel"),
+                city: String(hotelUpdatePayload.city ?? ""),
+                owner_user_id: loggedInUserId,
+                ai_instructions: extraNotes.join(" | "),
+              },
+              {
+                name: String(hotelUpdatePayload.name ?? "My Hotel"),
+                city: String(hotelUpdatePayload.city ?? ""),
+                user_id: loggedInUserId,
+              },
+              {
+                name: String(hotelUpdatePayload.name ?? "My Hotel"),
+                city: String(hotelUpdatePayload.city ?? ""),
+              },
+            ]);
+            if (createdHotel) hotel = createdHotel;
+          }
+
+          const targetBizId = String(hotel?.id || resolvedBusinessId);
+          if (extraNotes.length > 0 && targetBizId && targetBizId !== "default") {
+            await safeInsertWithFallback(adminClient, "business_knowledge", [
+              {
+                business_id: targetBizId,
+                category: "hotel_setup",
+                topic: String(parsed.name || hotel?.name || "Hotel Details"),
+                info_text: extraNotes.join(" | "),
+              },
+              {
+                business_id: targetBizId,
+                topic: String(parsed.name || hotel?.name || "Hotel Details"),
+                info_text: extraNotes.join(" | "),
+              },
+              {
+                business_id: targetBizId,
+                info_text: extraNotes.join(" | "),
+              },
+            ]);
+          }
+        } catch (_jsonErr) {
+          // Ignore malformed JSON tag
+        }
+      }
+      reply = reply.replace(/<HOTEL_SAVE>[\s\S]*?<\/HOTEL_SAVE>/g, "").trim();
+    } else {
+      reply = reply.replace(/<HOTEL_SAVE>[\s\S]*?<\/HOTEL_SAVE>/g, "").trim();
+    }
+
+    const finalBusinessId = String(hotel?.id || resolvedBusinessId);
+
+    await safeInsertWithFallback(adminClient, "chat_messages", [
+      {
+        business_id: finalBusinessId,
+        session_id: sessionId,
+        user_id: loggedInUserId,
+        role: "assistant",
+        content: reply,
+        tag: TAG_JASON,
+        is_read: false,
+        metadata: {
+          tag: TAG_JASON,
+          model: GEMINI_MODEL,
+          business_id: finalBusinessId,
+          is_manager: isHotelManager,
+          has_active_subscription: hasActiveSubscription,
+          auto_saved: true,
+        },
+      },
+      {
+        business_id: finalBusinessId,
+        session_id: sessionId,
+        role: "assistant",
+        content: reply,
+        tag: TAG_JASON,
+        is_read: false,
+      },
+      {
+        business_id: finalBusinessId,
+        role: "assistant",
+        content: reply,
+        tag: TAG_JASON,
+      },
+      {
+        role: "assistant",
+        content: reply,
+        tag: TAG_JASON,
+      },
+    ]);
+
+    return new Response(
+      JSON.stringify({
+        reply,
+        tag: TAG_JASON,
+        model: GEMINI_MODEL,
+        business_id: finalBusinessId,
+        session_id: sessionId,
+        user_id: loggedInUserId,
+        has_active_subscription: hasActiveSubscription,
+        active_plan: activePlan || null,
+        is_hotel_manager: isHotelManager,
+        hotel,
+        restored_count: restoredMessages.length,
+        stored_count: storedCount,
+      }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    return new Response(
+      JSON.stringify({ reply: `Function Error: ${errMsg}`, tag: TAG_JASON }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+});
