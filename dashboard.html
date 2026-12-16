@@ -131,20 +131,35 @@
   <script src="app.js"></script>
   <script type="module" src="auth.js"></script>
   <script type="module">
-    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+    import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
 
     const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlkc2lhdHpqb3N0bmdrYWV1cmpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4Mzg1NTQsImV4cCI6MjExMTQxNDU1NH0.nBLY-DW-cmOoz5BybfFRrK8vXYAO8wya0v1oSv9gGoA";
+    const SUPABASE_ANON_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
 
     const sb =
       window.supabaseClient ||
       createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    if (!window.supabaseClient) {
+      window.supabaseClient = sb;
+    }
+
     let currentUser = null;
+    let currentHotelId = null;
     let canStoreHotelData = false;
+    let isSyncing = false;
 
     function getClient() {
       return window.supabaseClient || sb;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
     function setManagerFormEnabled(enabled, messageHtml) {
@@ -172,7 +187,50 @@
       });
     }
 
-    async function verifyManagerSubscription() {
+    async function syncHotelOwnerLink(client, user, hotelName, city) {
+      if (!client || !user) return;
+
+      const { data: existingHotels, error: selectErr } = await client
+        .from("hotels")
+        .select("id, user_id, hotel_name, city")
+        .eq("user_id", user.id)
+        .limit(1);
+
+      if (selectErr) {
+        console.warn("Could not check hotels by user_id:", selectErr.message);
+        return;
+      }
+
+      if (Array.isArray(existingHotels) && existingHotels.length > 0) {
+        currentHotelId = existingHotels[0].id;
+        if (hotelName || city) {
+          const updatePayload = {};
+          if (hotelName) updatePayload.hotel_name = hotelName;
+          if (city) updatePayload.city = city;
+          await client
+            .from("hotels")
+            .update(updatePayload)
+            .eq("id", currentHotelId)
+            .eq("user_id", user.id);
+        }
+      } else if (hotelName && city) {
+        const { data: insertedHotel, error: insertErr } = await client
+          .from("hotels")
+          .insert({
+            user_id: user.id,
+            hotel_name: hotelName,
+            city
+          })
+          .select("id")
+          .maybeSingle();
+
+        if (!insertErr && insertedHotel?.id) {
+          currentHotelId = insertedHotel.id;
+        }
+      }
+    }
+
+    async function verifyManagerSubscription(activeSession = null) {
       const client = getClient();
       if (!client) {
         setManagerFormEnabled(
@@ -182,8 +240,14 @@
         return;
       }
 
-      const { data: { session } } = await client.auth.getSession();
+      let session = activeSession;
+      if (!session) {
+        const { data } = await client.auth.getSession();
+        session = data?.session || null;
+      }
+
       currentUser = session?.user || null;
+      currentHotelId = null;
 
       if (!currentUser) {
         setManagerFormEnabled(
@@ -204,7 +268,7 @@
       if (error) {
         setManagerFormEnabled(
           false,
-          `Subscription verify karte waqt error aaya: ${error.message}`
+          `Subscription verify karte waqt error aaya: ${escapeHtml(error.message)}`
         );
         return;
       }
@@ -212,8 +276,9 @@
       if (Array.isArray(data) && data.length > 0) {
         setManagerFormEnabled(
           true,
-          `Active Plan: <strong>${String(data[0].plan || "active").toUpperCase()}</strong> — Hotel configuration save karna enabled hai.`
+          `Active Plan: <strong>${escapeHtml(String(data[0].plan || "active").toUpperCase())}</strong> — Hotel configuration save karna enabled hai.`
         );
+        await syncHotelOwnerLink(client, currentUser);
         await loadSavedHotelConfig();
       } else {
         setManagerFormEnabled(
@@ -292,6 +357,8 @@
         statusEl.textContent = "Saving hotel settings...";
       }
 
+      await syncHotelOwnerLink(client, currentUser, hotelName, city);
+
       const payload = {
         owner_user_id: currentUser.id,
         hotel_name: hotelName,
@@ -351,13 +418,13 @@
 
       tbody.innerHTML = rows
         .map((b) => {
-          const guest = b.guest_name || b.guest || b.name || "-";
-          const phone = b.phone || b.guest_phone || "-";
-          const room = b.room_type || b.room || "-";
-          const checkIn = b.check_in || b.checkin || "-";
+          const guest = escapeHtml(b.guest_name || b.guest || b.name || "-");
+          const phone = escapeHtml(b.phone || b.guest_phone || "-");
+          const room = escapeHtml(b.room_type || b.room || "-");
+          const checkIn = escapeHtml(b.check_in || b.checkin || "-");
           const nights = Number(b.nights ?? 0) || 0;
           const total = Number(b.total_amount ?? b.total ?? 0) || 0;
-          const status = b.status || "pending";
+          const status = escapeHtml(b.status || "pending");
 
           return `
             <tr>
@@ -381,8 +448,9 @@
         (sum, r) => sum + (Number(r.nights ?? 0) || 0),
         0
       );
+      const revenueStatuses = new Set(["confirmed", "paid", "completed"]);
       const confirmedRevenue = list
-        .filter((r) => String(r.status || "").toLowerCase() === "confirmed")
+        .filter((r) => revenueStatuses.has(String(r.status || "").toLowerCase()))
         .reduce(
           (sum, r) => sum + (Number(r.total_amount ?? r.total ?? 0) || 0),
           0
@@ -399,6 +467,31 @@
       if (revenueEl) revenueEl.textContent = `$${confirmedRevenue}`;
     }
 
+    async function fetchScopedBookings(client) {
+      if (currentHotelId) {
+        const scoped = await client
+          .from("bookings")
+          .select("*")
+          .eq("hotel_id", currentHotelId)
+          .order("created_at", { ascending: false });
+
+        if (!scoped.error) {
+          return scoped.data || [];
+        }
+      }
+
+      const fallback = await client
+        .from("bookings")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (fallback.error) {
+        throw fallback.error;
+      }
+
+      return fallback.data || [];
+    }
+
     async function refreshLiveData() {
       const btn = document.getElementById("refresh-bookings-btn");
       if (btn) {
@@ -413,16 +506,7 @@
           throw new Error("Supabase client not initialized");
         }
 
-        const { data, error } = await client
-          .from("bookings")
-          .select("*")
-          .order("created_at", { ascending: false });
-
-        if (error) {
-          throw error;
-        }
-
-        const rows = data || [];
+        const rows = await fetchScopedBookings(client);
         updateKpis(rows);
         renderBookingsTable(rows);
         setRefreshStatus(`Updated (${rows.length} records)`);
@@ -455,15 +539,28 @@
 
     window.refreshLiveData = refreshLiveData;
 
-    async function initDashboard() {
-      await verifyManagerSubscription();
-      await refreshLiveData();
+    async function initDashboard(session = null) {
+      if (isSyncing) return;
+      isSyncing = true;
+      try {
+        await verifyManagerSubscription(session);
+        await refreshLiveData();
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    const client = getClient();
+    if (client?.auth?.onAuthStateChange) {
+      client.auth.onAuthStateChange((_event, session) => {
+        initDashboard(session);
+      });
     }
 
     if (document.readyState !== "loading") {
       initDashboard();
     } else {
-      document.addEventListener("DOMContentLoaded", initDashboard);
+      document.addEventListener("DOMContentLoaded", () => initDashboard());
     }
   </script>
 </body>
