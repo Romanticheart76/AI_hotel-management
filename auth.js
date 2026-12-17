@@ -3,14 +3,14 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const SUPABASE_URL = "https://idsiatzjostngkaeurjf.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_toTV3pBGYgTwnLndqKyVXQ__0mW_JKM";
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);window.supabaseClient = supabase;
-
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+window.supabaseClient = supabase;
 
 const HOME_PAGE = "index.html";
 const LOGIN_PAGE = "login.html";
 const SIGNUP_PAGE = "signup.html";
 const DASHBOARD_PAGE = "dashboard.html";
-const PUBLIC_PAGES = new Set([LOGIN_PAGE, SIGNUP_PAGE]);
+const PUBLIC_PAGES = new Set([HOME_PAGE, LOGIN_PAGE, SIGNUP_PAGE]);
 
 const emailInput = document.querySelector("#auth-email");
 const passwordInput = document.querySelector("#auth-password");
@@ -19,6 +19,9 @@ const loginBtn = document.querySelector("#login-btn");
 const signupBtn = document.querySelector("#signup-btn");
 const msgBox = document.querySelector("#auth-msg");
 
+// ==========================================
+// 1. UI HELPERS
+// ==========================================
 function getCurrentPage() {
   const path = window.location.pathname.split("/").pop();
   return path || HOME_PAGE;
@@ -33,22 +36,24 @@ function showMessage(text, isError = false) {
 function hideLoginButtonOnOtherPages(page) {
   if (page === HOME_PAGE || PUBLIC_PAGES.has(page)) return;
 
-  document.querySelectorAll("header a, header button, nav a, nav button, [data-auth-guest-only]").forEach((el) => {
-    const href = (el.getAttribute("href") || "").toLowerCase();
-    const text = (el.textContent || "").trim().toLowerCase();
+  document
+    .querySelectorAll("header a, header button, nav a, nav button, [data-auth-guest-only]")
+    .forEach((el) => {
+      const href = (el.getAttribute("href") || "").toLowerCase();
+      const text = (el.textContent || "").trim().toLowerCase();
 
-    if (
-      el.hasAttribute("data-auth-guest-only") ||
-      href.includes("login.html") ||
-      href.includes("signup.html") ||
-      text === "login / sign up" ||
-      text === "sign up / login" ||
-      text === "login" ||
-      text === "sign up"
-    ) {
-      el.style.setProperty("display", "none", "important");
-    }
-  });
+      if (
+        el.hasAttribute("data-auth-guest-only") ||
+        href.includes("login.html") ||
+        href.includes("signup.html") ||
+        text === "login / sign up" ||
+        text === "sign up / login" ||
+        text === "login" ||
+        text === "sign up"
+      ) {
+        el.style.setProperty("display", "none", "important");
+      }
+    });
 }
 
 function ensureAuthGuardOverlay() {
@@ -121,6 +126,108 @@ function setProtectedPageLocked(locked) {
   });
 }
 
+// ==========================================
+// 2. AUTH & USER HELPERS
+// ==========================================
+export async function getCurrentUser() {
+  const {
+    data: { user },
+    error
+  } = await supabase.auth.getUser();
+  if (error) return null;
+  return user;
+}
+
+export async function ensureProfile(user, fullName = "") {
+  if (!user) return null;
+  const nameToSave = (fullName || user.user_metadata?.full_name || "").trim();
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .upsert(
+      {
+        id: user.id,
+        full_name: nameToSave,
+        email: user.email
+      },
+      { onConflict: "id" }
+    )
+    .select()
+    .single();
+
+  if (error) {
+    console.warn("Profile sync error:", error.message);
+    return null;
+  }
+  return data;
+}
+
+// ==========================================
+// 3. LINKED TABLE HELPERS (RLS SAFE)
+// ==========================================
+export async function fetchMyTableRows(tableName, orderColumn = "created_at", ascending = false) {
+  const user = await getCurrentUser();
+  if (!user) return { data: [], error: new Error("Not authenticated") };
+
+  const idColumn = tableName === "profiles" ? "id" : "user_id";
+  let query = supabase.from(tableName).select("*").eq(idColumn, user.id);
+
+  if (orderColumn) {
+    query = query.order(orderColumn, { ascending });
+  }
+
+  return await query;
+}
+
+export async function insertMyTableRow(tableName, payload = {}) {
+  const user = await getCurrentUser();
+  if (!user) return { data: null, error: new Error("Not authenticated") };
+
+  const rowData =
+    tableName === "profiles"
+      ? { ...payload, id: user.id }
+      : { ...payload, user_id: user.id };
+
+  return await supabase.from(tableName).insert(rowData).select().single();
+}
+
+export async function loadAllUserData() {
+  const user = await getCurrentUser();
+  if (!user) return null;
+
+  const [
+    profile,
+    businesses,
+    businessKnowledge,
+    subscriptions,
+    hotelApiKeys,
+    chatMessages,
+    bookings
+  ] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+    supabase.from("businesses").select("*").eq("user_id", user.id),
+    supabase.from("business_knowledge").select("*").eq("user_id", user.id),
+    supabase.from("subscriptions").select("*").eq("user_id", user.id),
+    supabase.from("hotel_api_keys").select("*").eq("user_id", user.id),
+    supabase.from("chat_messages").select("*").eq("user_id", user.id),
+    supabase.from("bookings").select("*").eq("user_id", user.id)
+  ]);
+
+  return {
+    user,
+    profile: profile.data,
+    businesses: businesses.data || [],
+    businessKnowledge: businessKnowledge.data || [],
+    subscriptions: subscriptions.data || [],
+    hotelApiKeys: hotelApiKeys.data || [],
+    chatMessages: chatMessages.data || [],
+    bookings: bookings.data || []
+  };
+}
+
+// ==========================================
+// 4. LOGIN / SIGNUP / LOGOUT
+// ==========================================
 export async function loginUser(email, password) {
   const cleanEmail = (email || "").trim();
   const cleanPassword = password || "";
@@ -139,6 +246,10 @@ export async function loginUser(email, password) {
   if (error) {
     showMessage(error.message, true);
     return { data, error };
+  }
+
+  if (data.user) {
+    await ensureProfile(data.user);
   }
 
   showMessage("Login kamyab! Redirect ho raha hai...");
@@ -170,7 +281,8 @@ export async function signupUser(email, password, fullName = "") {
     return { data, error };
   }
 
-  if (data.session) {
+  if (data.session && data.user) {
+    await ensureProfile(data.user, cleanName);
     showMessage("Account ban gaya! Redirect ho raha hai...");
     window.location.href = DASHBOARD_PAGE;
   } else {
@@ -186,6 +298,9 @@ export async function logoutUser() {
   window.location.href = LOGIN_PAGE;
 }
 
+// ==========================================
+// 5. EVENT LISTENERS
+// ==========================================
 if (loginBtn) {
   loginBtn.addEventListener("click", async () => {
     await loginUser(emailInput?.value, passwordInput?.value);
@@ -216,6 +331,9 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// ==========================================
+// 6. SESSION SYNC & PAGE GUARD
+// ==========================================
 function syncAuthUI(session) {
   const page = getCurrentPage();
   const loggedIn = Boolean(session?.user);
@@ -240,7 +358,7 @@ function syncAuthUI(session) {
 
   setProtectedPageLocked(false);
 
-  if (page === LOGIN_PAGE && loggedIn) {
+  if ((page === LOGIN_PAGE || page === SIGNUP_PAGE) && loggedIn) {
     window.location.replace(DASHBOARD_PAGE);
   }
 }
