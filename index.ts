@@ -8,7 +8,29 @@ const corsHeaders = {
 };
 
 const TAG_JASON = "Jason";
-const GEMINI_MODEL = "gemini-3.6-flash";
+
+const GEMINI_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+  "gemini-2.0-flash-lite",
+  "gemini-1.5-flash",
+  "gemini-1.5-flash-8b",
+  "gemini-2.5-pro",
+  "gemini-1.5-pro",
+  "gemini-3.6-flash",
+  "gemini-flash-latest",
+  "gemini-flash-lite-latest",
+  "gemini-pro-latest",
+];
+
+const OPENROUTER_MODELS = [
+  "google/gemini-2.5-flash",
+  "google/gemini-2.0-flash-exp:free",
+  "meta-llama/llama-3.3-70b-instruct:free",
+  "qwen/qwen-2.5-72b-instruct:free",
+  "deepseek/deepseek-chat-v3-0324:free",
+];
 
 // Helper: try primary payload first, then fallback payloads if columns differ
 async function safeInsertWithFallback(
@@ -50,6 +72,114 @@ async function safeUpdateByEqWithFallback(
   return { data: null, error: "Update fallback exhausted" };
 }
 
+// Helper: optional OpenRouter fallback if OPENROUTER_API_KEY is configured
+async function callOpenRouterFallback(
+  apiKey: string,
+  systemInstruction: string,
+  contents: { role: string; parts: { text: string }[] }[],
+) {
+  if (!apiKey) return null;
+
+  const formattedMessages = [
+    { role: "system", content: systemInstruction },
+    ...contents.map((c) => ({
+      role: c.role === "model" ? "assistant" : "user",
+      content: c.parts.map((p) => p.text).join("\n"),
+    })),
+  ];
+
+  for (const model of OPENROUTER_MODELS) {
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: formattedMessages,
+        }),
+      });
+
+      const json = await res.json();
+      const text = json?.choices?.[0]?.message?.content;
+      if (typeof text === "string" && text.trim().length > 0) {
+        return { text: text.trim(), model: `openrouter:${model}` };
+      }
+    } catch (_e) {
+      // Try next OpenRouter model
+    }
+  }
+
+  return null;
+}
+
+// Helper: call Gemini across large model pool + OpenRouter backup
+async function callAiWithFallback(
+  geminiKey: string,
+  openRouterKey: string,
+  systemInstruction: string,
+  contents: { role: string; parts: { text: string }[] }[],
+) {
+  let lastError = "Unknown error";
+
+  for (const model of GEMINI_MODELS) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemInstruction }] },
+              contents,
+            }),
+          },
+        );
+
+        const json = await res.json();
+        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+        if (typeof text === "string" && text.trim().length > 0) {
+          return { text: text.trim(), model, error: null };
+        }
+
+        const errMsg = json?.error?.message || `Empty response from ${model}`;
+        lastError = `(${model}): ${errMsg}`;
+
+        // Retry same model briefly on 429/503/404/high demand, then move to next model
+        if (
+          res.status === 429 ||
+          res.status === 503 ||
+          errMsg.toLowerCase().includes("high demand") ||
+          errMsg.toLowerCase().includes("overloaded")
+        ) {
+          if (attempt === 1) {
+            await new Promise((r) => setTimeout(r, 500));
+            continue;
+          }
+          break;
+        }
+        break;
+      } catch (e) {
+        lastError = `(${model}): ${String(e)}`;
+        if (attempt === 1) {
+          await new Promise((r) => setTimeout(r, 400));
+        }
+      }
+    }
+  }
+
+  const orResult = await callOpenRouterFallback(openRouterKey, systemInstruction, contents);
+  if (orResult) {
+    return { text: orResult.text, model: orResult.model, error: null };
+  }
+
+  return { text: "", model: GEMINI_MODELS[0], error: lastError };
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -69,6 +199,7 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     const geminiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
+    const openRouterKey = Deno.env.get("OPENROUTER_API_KEY") ?? "";
 
     if (!supabaseUrl || !serviceRoleKey) {
       return new Response(
@@ -77,9 +208,9 @@ serve(async (req) => {
       );
     }
 
-    if (!geminiKey) {
+    if (!geminiKey && !openRouterKey) {
       return new Response(
-        JSON.stringify({ reply: "Gemini Error: GEMINI_API_KEY secret is missing in Supabase.", tag: TAG_JASON }),
+        JSON.stringify({ reply: "AI Error: GEMINI_API_KEY secret is missing in Supabase.", tag: TAG_JASON }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -294,7 +425,7 @@ serve(async (req) => {
         JSON.stringify({
           ok: true,
           tag: TAG_JASON,
-          model: GEMINI_MODEL,
+          model: GEMINI_MODELS[0],
           auto_read: true,
           logged_in: Boolean(loggedInUserId),
           user_id: loggedInUserId,
@@ -316,7 +447,7 @@ serve(async (req) => {
       );
     }
 
-    // 8. Auto-Store incoming user message(s) (Multi-messages save) in public.chat_messages (with fallbacks)
+    // 8. Auto-Store incoming user message(s) in public.chat_messages
     const batchMessages = Array.isArray(bodyData?.messages) && bodyData.messages.length > 0
       ? bodyData.messages
       : [{ role: "user", content: message }];
@@ -340,7 +471,7 @@ serve(async (req) => {
           is_read: true,
           metadata: {
             tag: TAG_JASON,
-            model: GEMINI_MODEL,
+            model: GEMINI_MODELS[0],
             business_id: resolvedBusinessId,
             is_manager: isHotelManager,
             has_active_subscription: hasActiveSubscription,
@@ -380,7 +511,7 @@ serve(async (req) => {
         `AI Instructions: ${hotel.ai_instructions ?? ""}`
       : `Business ID: ${resolvedBusinessId}, Hotel Name: AI Hotel Flagship, City: Lahore, Standard Room: $120/night, Deluxe Room: $180/night.`;
 
-        const mergedHistory = [
+    const mergedHistory = [
       ...restoredMessages.slice(-6).map((m) => ({
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: String(m.content ?? "") }],
@@ -394,6 +525,7 @@ serve(async (req) => {
         parts: [{ text: message }],
       },
     ];
+
     const managerInstruction = isHotelManager
       ? `\nMANAGER MODE ACTIVE: The user has an active subscription and Manager account. If they share or update hotel details (name, city, rooms, rates, check-in/out timings, amenities, policies), include a JSON block at the very end in this exact format:\n` +
         `<HOTEL_SAVE>{"name":"...","city":"...","rooms":"...","rates":"...","timings":"...","amenities":"...","note":"..."}</HOTEL_SAVE>\n` +
@@ -411,25 +543,17 @@ serve(async (req) => {
       `Stored Business Knowledge:\n${knowledgeText}\n\n` +
       `Bookings Info:\n${bookingsText}`;
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(geminiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: systemInstruction }] },
-          contents: mergedHistory,
-        }),
-      },
-    );
-
-    const geminiJson = await geminiRes.json();
-    let reply =
-      geminiJson?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
-      (geminiJson?.error?.message
-        ? `Gemini API Error (${GEMINI_MODEL}): ${geminiJson.error.message}`
+    // 10. Call AI with automatic multi-model fallback
+    const aiResult = await callAiWithFallback(geminiKey, openRouterKey, systemInstruction, mergedHistory);
+    let reply = aiResult.text
+      ? aiResult.text
+      : (aiResult.error
+        ? `AI API Error ${aiResult.error}`
         : "Sorry, I could not generate a response right now.");
 
+    reply = String(reply ?? "");
+
+    // 11. Manager Mode: parse <HOTEL_SAVE> and store in hotels + business_knowledge
     if (isHotelManager && hasActiveSubscription && loggedInUserId && reply.includes("<HOTEL_SAVE>")) {
       const match = reply.match(/<HOTEL_SAVE>([\s\S]*?)<\/HOTEL_SAVE>/);
       if (match && match[1]) {
@@ -437,150 +561,4 @@ serve(async (req) => {
           const parsed = JSON.parse(match[1].trim());
           const hotelUpdatePayload: Record<string, unknown> = {};
           if (typeof parsed.name === "string" && parsed.name.trim()) hotelUpdatePayload.name = parsed.name.trim();
-          if (typeof parsed.city === "string" && parsed.city.trim()) hotelUpdatePayload.city = parsed.city.trim();
-
-          const extraNotes: string[] = [];
-          if (typeof parsed.rooms === "string" && parsed.rooms.trim()) extraNotes.push(`Rooms: ${parsed.rooms.trim()}`);
-          if (typeof parsed.rates === "string" && parsed.rates.trim()) extraNotes.push(`Rates: ${parsed.rates.trim()}`);
-          if (typeof parsed.timings === "string" && parsed.timings.trim()) extraNotes.push(`Timings: ${parsed.timings.trim()}`);
-          if (typeof parsed.amenities === "string" && parsed.amenities.trim()) extraNotes.push(`Amenities: ${parsed.amenities.trim()}`);
-          if (typeof parsed.note === "string" && parsed.note.trim()) extraNotes.push(parsed.note.trim());
-
-          if (extraNotes.length > 0) {
-            const existingInst = String(hotel?.ai_instructions ?? "").trim();
-            hotelUpdatePayload.ai_instructions = existingInst
-              ? `${existingInst}\n${extraNotes.join(" | ")}`
-              : extraNotes.join(" | ");
-          }
-
-          if (hotel?.id && Object.keys(hotelUpdatePayload).length > 0) {
-            const { data: updatedHotel } = await safeUpdateByEqWithFallback(
-              adminClient,
-              "hotels",
-              "id",
-              hotel.id,
-              [
-                hotelUpdatePayload,
-                {
-                  ...(hotelUpdatePayload.name ? { name: hotelUpdatePayload.name } : {}),
-                  ...(hotelUpdatePayload.city ? { city: hotelUpdatePayload.city } : {}),
-                },
-              ],
-            );
-            if (updatedHotel) hotel = updatedHotel;
-          } else if (!hotel && (hotelUpdatePayload.name || hotelUpdatePayload.city || extraNotes.length > 0)) {
-            const { data: createdHotel } = await safeInsertWithFallback(adminClient, "hotels", [
-              {
-                name: String(hotelUpdatePayload.name ?? "My Hotel"),
-                city: String(hotelUpdatePayload.city ?? ""),
-                owner_user_id: loggedInUserId,
-                ai_instructions: extraNotes.join(" | "),
-              },
-              {
-                name: String(hotelUpdatePayload.name ?? "My Hotel"),
-                city: String(hotelUpdatePayload.city ?? ""),
-                user_id: loggedInUserId,
-              },
-              {
-                name: String(hotelUpdatePayload.name ?? "My Hotel"),
-                city: String(hotelUpdatePayload.city ?? ""),
-              },
-            ]);
-            if (createdHotel) hotel = createdHotel;
-          }
-
-          const targetBizId = String(hotel?.id || resolvedBusinessId);
-          if (extraNotes.length > 0 && targetBizId && targetBizId !== "default") {
-            await safeInsertWithFallback(adminClient, "business_knowledge", [
-              {
-                business_id: targetBizId,
-                category: "hotel_setup",
-                topic: String(parsed.name || hotel?.name || "Hotel Details"),
-                info_text: extraNotes.join(" | "),
-              },
-              {
-                business_id: targetBizId,
-                topic: String(parsed.name || hotel?.name || "Hotel Details"),
-                info_text: extraNotes.join(" | "),
-              },
-              {
-                business_id: targetBizId,
-                info_text: extraNotes.join(" | "),
-              },
-            ]);
-          }
-        } catch (_jsonErr) {
-          // Ignore malformed JSON tag
-        }
-      }
-      reply = reply.replace(/<HOTEL_SAVE>[\s\S]*?<\/HOTEL_SAVE>/g, "").trim();
-    } else {
-      reply = reply.replace(/<HOTEL_SAVE>[\s\S]*?<\/HOTEL_SAVE>/g, "").trim();
-    }
-
-    const finalBusinessId = String(hotel?.id || resolvedBusinessId);
-
-    await safeInsertWithFallback(adminClient, "chat_messages", [
-      {
-        business_id: finalBusinessId,
-        session_id: sessionId,
-        user_id: loggedInUserId,
-        role: "assistant",
-        content: reply,
-        tag: TAG_JASON,
-        is_read: false,
-        metadata: {
-          tag: TAG_JASON,
-          model: GEMINI_MODEL,
-          business_id: finalBusinessId,
-          is_manager: isHotelManager,
-          has_active_subscription: hasActiveSubscription,
-          auto_saved: true,
-        },
-      },
-      {
-        business_id: finalBusinessId,
-        session_id: sessionId,
-        role: "assistant",
-        content: reply,
-        tag: TAG_JASON,
-        is_read: false,
-      },
-      {
-        business_id: finalBusinessId,
-        role: "assistant",
-        content: reply,
-        tag: TAG_JASON,
-      },
-      {
-        role: "assistant",
-        content: reply,
-        tag: TAG_JASON,
-      },
-    ]);
-
-    return new Response(
-      JSON.stringify({
-        reply,
-        tag: TAG_JASON,
-        model: GEMINI_MODEL,
-        business_id: finalBusinessId,
-        session_id: sessionId,
-        user_id: loggedInUserId,
-        has_active_subscription: hasActiveSubscription,
-        active_plan: activePlan || null,
-        is_hotel_manager: isHotelManager,
-        hotel,
-        restored_count: restoredMessages.length,
-        stored_count: storedCount,
-      }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
-  } catch (err) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    return new Response(
-      JSON.stringify({ reply: `Function Error: ${errMsg}`, tag: TAG_JASON }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
-  }
-});
+          if (typeof parse
