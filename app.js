@@ -24,7 +24,25 @@ Match the language and script the user uses in their latest message:
 * If the user writes in Urdu script (e.g., "کیا کمرہ خالی ہے؟"), reply in clear Urdu script.
 * If the user writes in English, reply in clear, helpful English.
 - Keep responses concise, well-structured, friendly, and easy to read on mobile screens.
+- Do not use markdown formatting such as asterisks (* or **), hashtags (#), or backticks. Reply in clean plain text only.
 `.trim();
+
+// ------------------------------------------
+// Markdown Cleaner Helper
+// ------------------------------------------
+function stripMarkdown(text) {
+  if (typeof text !== "string" || !text) return "";
+  return text
+    .replace(/\*\*\*(.*?)\*\*\*/g, "$1")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/__(.*?)__/g, "$1")
+    .replace(/`{1,3}(.*?)`{1,3}/gs, "$1")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "• ")
+    .replace(/\*{1,}/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 // ------------------------------------------
 // Session & Business ID Helpers
@@ -243,12 +261,13 @@ async function sendChatMessageToEdgeFunction({
     throw new Error(errMsg);
   }
 
-  const replyText =
+  const rawReply =
     typeof data?.reply === "string" && data.reply.trim()
       ? data.reply.trim()
       : typeof data?.message === "string" && data.message.trim()
       ? data.message.trim()
       : "No response received.";
+  const replyText = stripMarkdown(rawReply) || "No response received.";
 
   const savedCount =
     typeof data?.knowledgeSavedCount === "number"
@@ -371,7 +390,7 @@ function appendMessageBubble(role, text, isError = false, savedCount = 0) {
     bubble.style.color = "#0f172a";
   }
 
-  bubble.textContent = text;
+  bubble.textContent = role === "assistant" && !isError ? stripMarkdown(text) : text;
 
   if (role === "assistant" && !isError && savedCount > 0) {
     const badge = document.createElement("div");
